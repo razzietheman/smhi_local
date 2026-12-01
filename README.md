@@ -1,16 +1,31 @@
-# 🚀 SMHI Local 1.5.2
+# 🚀 SMHI Local 1.5.3
 
 > [!TIP]
-> Den här releasen rättar två textfel i de svenska text-sensorerna: klockslag som kallades "förmiddag" fast det var morgon, och en nederbördsperiod som kunde sträcka sig över fem dygn på bara ett par procents sannolikhet.
+> Den här releasen gör tillfälliga nätverksavbrott och SMHI-hicka tystare: inga långa tracebacks i loggen, inga HTML-svar och inga upprepade varningar var femte minut. Prognosen fortsätter ligga kvar från senaste lyckade hämtning.
 
-**Släppdatum:** 23 november 2026  
+**Släppdatum:** 1 december 2026  
 **Minsta Home Assistant:** 2024.8.0  
 **Kvalitetsnivå:** Bronze  
-**Typ:** Bugfix-release · inga icke-bakåtkompatibla ändringar
+**Typ:** Robusthetsuppdatering · inga icke-bakåtkompatibla ändringar
 
 ---
 
-## 🐛 Nytt i 1.5.2
+## 🪵 Nytt i 1.5.3
+
+| Scenario | Före | Efter |
+|---|---|---|
+| `TimeoutError` mot SMHI | Full stacktrace i loggen, en gång per poll och lager | Kort varning: `SMHI snow1g: TimeoutError: ...` |
+| Upprepade misslyckanden | 4+ identiska varningar/tracebacks per lager | En varning per lager, sedan debug i 10 minuter |
+| HTTP 503 | Hela HTML-sidan i loggen | `SMHI fire: HTTP 503 Service Unavailable` |
+
+`TimeoutError` (nätverksavbrott) och `ClientError` fångas nu gemensamt och loggas kortfattat. Oväntade Python-fel loggas fortfarande med traceback, så riktiga buggar går inte förlorade. Loggningen är separat per lager – `snow1g`, `fire`, `warnings`, `water` och `ice` – med en gemensam spärr på 10 minuter (`FETCH_ERROR_LOG_INTERVAL_MINUTES`).
+
+> [!NOTE]
+> Detta ändrar inte dataflödet: vid ett avbrott används fortfarande senaste giltiga prognos, `last_success_at` står kvar och Datastatus visar `Aktuell` tills cacheåldern passerar 6 timmar.
+
+---
+
+## 🐛 Från 1.5.2
 
 | Sensor | Före | Efter |
 |---|---|---|
@@ -26,7 +41,7 @@
 
 ---
 
-## ✨ Från 1.5.1 (oförändrat)
+## ✨ Från 1.5.2 (oförändrat)
 
 | | Nyhet | Varför det spelar roll |
 |---|---|---|
@@ -101,6 +116,7 @@ SMHI använder `9999` när molnhöjd saknas. Nu gäller:
 - Felaktigt manuellt stations-ID loggas och ersätts inte längre tyst av närmaste station.
 - Optionsflödet fungerar både på **HA 2024.8–2024.10** och nyare versioner.
 - Ny konstant `PRECIP_PROBABILITY_THRESHOLD_PCT = 50` styr när ensemble-medlet får räknas som nederbörd.
+- `FETCH_ERROR_LOG_INTERVAL_MINUTES = 10` throttlar upprepade nätverksfel per lager.
 - Dubblerad kod och oanvända imports är borttagna.
 
 ---
@@ -110,18 +126,18 @@ SMHI använder `9999` när molnhöjd saknas. Nu gäller:
 > [!NOTE]
 > Inga breaking changes. Uppgradera via HACS eller ersätt `custom_components/smhi_local` och starta om Home Assistant.
 
-Från 1.5.1 behövs inget annat än en omstart. Är cachen äldre än 6 timmar visas `Gammal data` tills en ny lyckad prognoshämtning sker – det är avsiktligt.
+Från 1.5.2 behövs inget annat än en omstart. Är cachen äldre än 6 timmar visas `Gammal data` tills en ny lyckad prognoshämtning sker – det är avsiktligt.
 
 ---
 
 ## ✅ Verifierat för releasen
 
 - `python3 -m py_compile custom_components/smhi_local/*.py` → OK
-- `python3 -m pytest -q` → **35 tester passerar**
+- `python3 -m pytest -q` → **37 tester passerar**
 - Manifest, `strings.json`, translations och `hacs.json` → validerade
 - 61 sensorer + weather-entitet → oförändrat entitetsutbud
 
-Testerna täcker normalisering, symbol→condition, soltid, dagsdelar, nederbördsfilter, molnhöjdsfönster, TTL, per-lager-cache, varningsfilter, stations-ID, prognosfönster, tillgänglighet och config/options-flow.
+Testerna täcker normalisering, symbol→condition, soltid, dagsdelar, nederbördsfilter, molnhöjdsfönster, TTL, per-lager-cache, varningsfilter, stations-ID, prognosfönster, tillgänglighet, timeout-loggning och config/options-flow.
 
 ---
 

@@ -127,6 +127,10 @@ PRECIP_THRESHOLD_MM = 0.1
 PRECIP_PROBABILITY_THRESHOLD_PCT = 50
 BAD_VISIBILITY_KM = 10.0  # måttlig eller sämre (template < 10 km)
 
+# Repeated fetch failures during an outage are logged once per layer, then
+# throttled for this many minutes to avoid flooding the log.
+FETCH_ERROR_LOG_INTERVAL_MINUTES = 10
+
 # Precipitation category (pcat) → Swedish label
 PCAT_LABELS = {
     0: "Ingen nederbörd",

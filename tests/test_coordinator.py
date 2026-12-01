@@ -31,9 +31,10 @@ class FakeEntry:
 
 
 class FakeResponse:
-    def __init__(self, payload, status=200):
+    def __init__(self, payload, status=200, reason=""):
         self.payload = payload
         self.status = status
+        self.reason = reason
 
     async def __aenter__(self):
         return self
@@ -62,6 +63,14 @@ class FakeSession:
         if "warnings" in url:
             return self.warnings
         return self.snow
+
+
+class TimeoutSession(FakeSession):
+    """Simulates the host losing connectivity to all SMHI endpoints."""
+
+    def get(self, url, timeout=None):
+        self.urls.append(url)
+        raise TimeoutError()
 
 
 SNOW_PAYLOAD = {
@@ -121,6 +130,8 @@ def make_coordinator(session=None, options=None):
     coord._last_good = None
     coord._last_cloud_base = None
     coord._last_cloud_top = None
+    coord._last_fetch_error_log = {}
+    coord._fetch_error_counts = {}
 
     async def no_save():
         return None
@@ -257,3 +268,36 @@ def test_manual_station_id_is_not_silently_ignored(caplog):
         )
     assert station is None
     assert "MISSING" in caplog.text
+
+
+def test_timeouts_are_logged_concisely_and_throttled(caplog):
+    """A host outage must not produce one traceback per poll per layer."""
+    coord = make_coordinator(TimeoutSession())
+    coord._last_good = previous_cache()
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(coord._async_update_data())
+        asyncio.run(coord._async_update_data())
+
+    warnings = [
+        r for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message
+    ]
+    assert len(warnings) == 3  # snow1g, fire, warnings – once each
+    assert any("snow1g" in r.message and "TimeoutError" in r.message for r in warnings)
+    assert all("Traceback" not in r.message for r in warnings)
+
+
+def test_http_errors_log_status_without_html_body(caplog):
+    session = FakeSession(
+        snow=FakeResponse({}, status=503, reason="Service Unavailable"),
+        fire=FakeResponse({}, status=503, reason="Service Unavailable"),
+        warnings=FakeResponse({}, status=503, reason="Service Unavailable"),
+    )
+    coord = make_coordinator(session)
+    coord._last_good = previous_cache()
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(coord._async_update_data())
+
+    assert "HTTP 503" in caplog.text
+    assert "<html>" not in caplog.text

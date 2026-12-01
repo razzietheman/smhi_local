@@ -26,6 +26,7 @@ from .const import (
     DATA_STATUS_CURRENT,
     DATA_STATUS_NONE,
     DATA_STATUS_STALE,
+    FETCH_ERROR_LOG_INTERVAL_MINUTES,
     CONF_LATITUDE,
     CONF_LONGITUDE,
     CONF_UPDATE_INTERVAL,
@@ -859,6 +860,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
+        # Throttle repeated fetch failures so an outage does not flood the log.
+        self._last_fetch_error_log: dict[str, Any] = {}
+        self._fetch_error_counts: dict[str, int] = {}
 
     @property
     def source_data(self) -> dict[str, Any]:
@@ -926,6 +930,28 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("SMHI Local: persistent cache saved")
         except Exception:  # noqa: BLE001
             _LOGGER.exception("SMHI Local: could not save persistent cache")
+
+    def _report_fetch_error(self, layer: str, reason: str) -> None:
+        """Log a fetch failure concisely, throttled per data layer.
+
+        Network outages produce one failure per poll for every layer. The
+        first failure is logged at warning level, repeats within the throttle
+        window go to debug, and the next warning reports how many were hidden.
+        """
+        now = dt_util.utcnow()
+        last = self._last_fetch_error_log.get(layer)
+        count = self._fetch_error_counts.get(layer, 0) + 1
+        if last is not None and (now - last) < timedelta(
+            minutes=FETCH_ERROR_LOG_INTERVAL_MINUTES
+        ):
+            self._fetch_error_counts[layer] = count
+            _LOGGER.debug("SMHI %s: %s (throttled)", layer, reason)
+            return
+        hidden = count - 1
+        self._last_fetch_error_log[layer] = now
+        self._fetch_error_counts[layer] = 0
+        suffix = f" – {hidden} fler misslyckade försök" if hidden else ""
+        _LOGGER.warning("SMHI %s: %s%s", layer, reason, suffix)
 
     def _nearest_entry(
         self, series: list[dict[str, Any]]
@@ -1196,8 +1222,10 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             async with self.session.get(url, timeout=20) as response:
                 if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.error("SMHI snow1g %s: %s", response.status, text[:200])
+                    reason = str(getattr(response, "reason", "") or "").strip()
+                    self._report_fetch_error(
+                        "snow1g", f"HTTP {response.status} {reason}".strip()
+                    )
                 else:
                     payload = await response.json()
                     raw_series = payload.get("timeSeries") or []
@@ -1213,9 +1241,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         result["geometry"] = payload.get("geometry")
                         snow_ok = True
                     else:
-                        _LOGGER.error("SMHI snow1g empty timeSeries")
-        except ClientError as ex:
-            _LOGGER.warning("SMHI snow1g network error: %s", ex)
+                        self._report_fetch_error("snow1g", "tom timeSeries")
+        except (ClientError, TimeoutError) as ex:
+            self._report_fetch_error("snow1g", f"{type(ex).__name__}: {ex}")
         except Exception:  # noqa: BLE001
             _LOGGER.exception("SMHI snow1g unexpected error")
 
@@ -1223,8 +1251,10 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             async with self.session.get(fire_url, timeout=20) as response:
                 if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.warning("SMHI fire %s: %s", response.status, text[:200])
+                    reason = str(getattr(response, "reason", "") or "").strip()
+                    self._report_fetch_error(
+                        "fire", f"HTTP {response.status} {reason}".strip()
+                    )
                 else:
                     payload = await response.json()
                     fire_series = payload.get("timeSeries") or []
@@ -1264,8 +1294,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     if not fire_ok:
                         _LOGGER.debug("SMHI fire response contained no usable parameters")
-        except ClientError as ex:
-            _LOGGER.warning("SMHI fire network error: %s", ex)
+        except (ClientError, TimeoutError) as ex:
+            self._report_fetch_error("fire", f"{type(ex).__name__}: {ex}")
         except Exception:  # noqa: BLE001
             _LOGGER.exception("SMHI fire unexpected error")
 
@@ -1273,8 +1303,10 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             async with self.session.get(API_WARNINGS_URL, timeout=20) as response:
                 if response.status != 200:
-                    text = await response.text()
-                    _LOGGER.warning("SMHI warnings %s: %s", response.status, text[:200])
+                    reason = str(getattr(response, "reason", "") or "").strip()
+                    self._report_fetch_error(
+                        "warnings", f"HTTP {response.status} {reason}".strip()
+                    )
                 else:
                     payload = await response.json()
                     if isinstance(payload, list):
@@ -1282,8 +1314,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         warn_ok = True
                     else:
                         result["warnings"] = []
-        except ClientError as ex:
-            _LOGGER.warning("SMHI warnings network error: %s", ex)
+        except (ClientError, TimeoutError) as ex:
+            self._report_fetch_error("warnings", f"{type(ex).__name__}: {ex}")
         except Exception:  # noqa: BLE001
             _LOGGER.exception("SMHI warnings unexpected error")
 
@@ -1304,6 +1336,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     water.get(key) is not None
                     for key in ("water_level", "water_temperature", "wave_height")
                 )
+            except (ClientError, TimeoutError) as ex:
+                self._report_fetch_error("water", f"{type(ex).__name__}: {ex}")
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("SMHI water observations failed")
 
@@ -1317,6 +1351,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ice = await self._async_fetch_ice(lat, lon, ice_manual)
                 result["ice"] = ice
                 ice_ok = bool(ice) and ice.get("ice_thickness") is not None
+            except (ClientError, TimeoutError) as ex:
+                self._report_fetch_error("ice", f"{type(ex).__name__}: {ex}")
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("SMHI ice observations failed")
 
