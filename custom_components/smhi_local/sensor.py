@@ -33,6 +33,8 @@ from .const import (
 )
 from .coordinator import SmhiLocalCoordinator
 
+PARALLEL_UPDATES = 0
+
 _DEVICE_CLASS_MAP = {
     "temperature": SensorDeviceClass.TEMPERATURE,
     "humidity": SensorDeviceClass.HUMIDITY,
@@ -236,6 +238,8 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
                 attrs["observed_hours"] = b.get("sunshine_observed_hours")
             if b.get("sunshine_forecast_remaining_hours") is not None:
                 attrs["forecast_remaining_hours"] = b.get("sunshine_forecast_remaining_hours")
+            if b.get("sunshine_strang_last_hour") is not None:
+                attrs["strang_last_hour"] = b.get("sunshine_strang_last_hour")
             return attrs
         return {}
 

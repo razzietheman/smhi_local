@@ -3,18 +3,18 @@ rules:
   entity_unique_id: done
   has_entity_name: done
   docs_installation_instructions: done
-  action_setup: todo
+  action_setup: exempt  # no custom services/actions
   appropriate_polling: done
-  brands: todo
+  brands: done
   common_modules_brand_support: todo
   config_entry_unloading: done
-  config_flow_test_coverage: todo
+  config_flow_test_coverage: done
   dependency_transparency: done
   discovery: exempt
   entity_unavailable: done
   exception_translations: todo
   icon_translations: todo
-  parallel_updates: todo
+  parallel_updates: done
   reauthentication_flow: exempt
   reconfiguration_flow: todo
   repair_issues: todo

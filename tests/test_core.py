@@ -243,6 +243,53 @@ def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
     # Force _is_night to a simple deterministic rule for the test.
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
 
+    day = fixed_now.date().isoformat()
+    series = []
+    for hour in range(0, 24):
+        series.append(
+            {
+                "time": dt.datetime(2026, 6, 20, hour, 0, tzinfo=UTC).isoformat(),
+                "data": {
+                    "cloud_area_fraction": 0,
+                    "low_type_cloud_area_fraction": 0,
+                    "medium_type_cloud_area_fraction": 0,
+                    "high_type_cloud_area_fraction": 0,
+                    "symbol_code": 1,
+                },
+            }
+        )
+
+    result = coord_module._sunshine_hours_today(series, hass=object())
+    assert result["sunshine_hours_today"] == result["sunshine_daylight_hours_today"]
+    # 14 hourly daylight slots (06..19) * 1h each in this deterministic rule.
+    assert result["sunshine_hours_today"] == 14.0
+    assert result["source"] == "smhi_cloud_estimate"
+
+
+def test_sunshine_factor_blocks_thick_clouds_and_precip():
+    assert coord_module._sunshine_factor({"cloud_area_fraction": 0, "symbol_code": 1}) == 1.0
+    assert coord_module._sunshine_factor({"cloud_area_fraction": 8, "symbol_code": 6}) == 0.0
+    # Low thick clouds block more than high thin clouds.
+    low = coord_module._sunshine_factor(
+        {"low_type_cloud_area_fraction": 8, "medium_type_cloud_area_fraction": 0, "high_type_cloud_area_fraction": 0, "symbol_code": 6}
+    )
+    high = coord_module._sunshine_factor(
+        {"low_type_cloud_area_fraction": 0, "medium_type_cloud_area_fraction": 0, "high_type_cloud_area_fraction": 8, "symbol_code": 3}
+    )
+    assert low < high
+    # Precipitation/fog clamp to near-zero even if cloud split is missing.
+    assert coord_module._sunshine_factor({"symbol_code": 18, "precipitation_category": 3}) <= 0.15
+    assert coord_module._sunshine_factor({"symbol_code": 7, "cloud_area_fraction": 2}) <= 0.05
+
+
+def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
+    from homeassistant.util import dt as dt_util
+
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # summer, local depends on tz stub
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    # Force _is_night to a simple deterministic rule for the test.
+    monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
+
     series = []
     for hour in range(0, 24):
         series.append(
@@ -289,8 +336,49 @@ def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeyp
 
     # STRÅNG says 3.5 observed hours so far today. With Europe/Stockholm (UTC+2)
     # fixed_now is 14:00 local; remaining daylight intervals 14:00-20:00 local = 6h.
-    result = coord_module._sunshine_hours_today(series, hass=object(), strang_hours=3.5)
+    result = coord_module._sunshine_hours_today(
+        series,
+        hass=object(),
+        strang_hours=3.5,
+        strang_last_hour_end="2026-06-20T12:00:00+00:00",
+    )
     assert result["sunshine_source"] == "smhi_strang_plus_forecast"
     assert result["sunshine_observed_hours"] == 3.5
     assert result["sunshine_forecast_remaining_hours"] == 6.0
     assert result["sunshine_hours_today"] == 9.5
+    assert result["sunshine_strang_last_hour"] == "2026-06-20T12:00:00+00:00"
+
+
+def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):
+    from homeassistant.util import dt as dt_util
+
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
+
+    series = []
+    for hour in range(0, 24):
+        series.append(
+            {
+                "time": dt.datetime(2026, 6, 20, hour, 0, tzinfo=UTC).isoformat(),
+                "data": {
+                    "cloud_area_fraction": 0,
+                    "symbol_code": 1,
+                    "low_type_cloud_area_fraction": 0,
+                    "medium_type_cloud_area_fraction": 0,
+                    "high_type_cloud_area_fraction": 0,
+                },
+            }
+        )
+
+    # STRÅNG has data only up to 09:00 UTC end; now is 12:00 UTC.
+    # Lag gap 09:00-12:00 UTC = 11:00-14:00 local = 3h daylight, plus 14:00-20:00 local = 6h => 9h.
+    result = coord_module._sunshine_hours_today(
+        series,
+        hass=object(),
+        strang_hours=2.0,
+        strang_last_hour_end="2026-06-20T09:00:00+00:00",
+    )
+    assert result["sunshine_observed_hours"] == 2.0
+    assert result["sunshine_forecast_remaining_hours"] == 9.0
+    assert result["sunshine_hours_today"] == 11.0

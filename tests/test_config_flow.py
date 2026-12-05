@@ -18,8 +18,10 @@ from custom_components.smhi_local.const import (
 
 
 class Entry:
-    def __init__(self, options):
+    def __init__(self, options, data=None, entry_id="entry-1"):
         self.options = options
+        self.data = data or {"name": "SMHI", "latitude": 58.39, "longitude": 13.84}
+        self.entry_id = entry_id
 
 
 class ConfigEntries:
@@ -75,7 +77,38 @@ def test_options_flow_reads_entry_on_new_and_old_home_assistant():
     old.hass = Hass(entry)
     old.handler = "entry-1"
     assert old._current_options()[CONF_WARNING_AREA] == "all"
-    assert asyncio.run(old.async_step_init())["step_id"] == "init"
+    form = asyncio.run(old.async_step_init())
+    assert form["step_id"] == "init"
+    schema = form["data_schema"].schema
+    # Ensure defaults are present for key options.
+    defaults = {k.schema: k.default() if callable(k.default) else k.default for k in schema if hasattr(k, "schema")}
+    assert defaults["update_interval"] == 900
+    assert defaults["warning_area"] == "all"
 
     old.handler = "missing"
     assert old._current_options() == {}
+
+
+def test_options_flow_submits_user_input():
+    entry = Entry({CONF_UPDATE_INTERVAL: 300})
+    flow = object.__new__(SmhiLocalOptionsFlow)
+    flow.config_entry = entry
+
+    result = asyncio.run(
+        flow.async_step_init(
+            {
+                CONF_UPDATE_INTERVAL: 1800,
+                CONF_WARNING_AREA: "Västra Götaland",
+                CONF_ENABLE_WATER: True,
+                "water_source": "auto",
+                "water_station_id": "123",
+                CONF_ENABLE_ICE: False,
+                "ice_station_id": "",
+            }
+        )
+    )
+
+    assert result.get("type") in (None, "create_entry")
+    assert result["data"][CONF_UPDATE_INTERVAL] == 1800
+    assert result["data"][CONF_WARNING_AREA] == "Västra Götaland"
+    assert result["data"][CONF_ENABLE_WATER] is True

@@ -302,3 +302,46 @@ def test_http_errors_log_status_without_html_body(caplog):
 
     assert "HTTP 503" in caplog.text
     assert "<html>" not in caplog.text
+
+def test_strang_sunshine_404_returns_not_available():
+    coord = make_coordinator(FakeSession(snow=FakeResponse({}, status=404)))
+    # call directly
+    class _Resp:
+        status = 404
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return []
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "not_available"
+    assert result["strang_sunshine_today_hours"] is None
+    assert result["strang_last_hour_end"] is None
+
+
+def test_strang_sunshine_sums_only_completed_hours(monkeypatch):
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 12, 30, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    rows = [
+        {"date_time": "2026-06-20T10:00:00Z", "value": 60.0},  # ends 11:00 <= 12:30 => include
+        {"date_time": "2026-06-20T11:00:00Z", "value": 30.0},  # ends 12:00 <= 12:30 => include
+        {"date_time": "2026-06-20T12:00:00Z", "value": 60.0},  # ends 13:00 > 12:30 => exclude (ongoing)
+    ]
+
+    class _Resp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return rows
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "ok"
+    assert result["strang_sunshine_today_hours"] == 1.5  # 90 min
+    assert result["strang_sunshine_samples"] == 2
+    assert result["strang_last_hour_end"] == "2026-06-20T12:00:00+00:00"

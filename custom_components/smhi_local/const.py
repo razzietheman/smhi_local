@@ -2,6 +2,8 @@
 
 DOMAIN = "smhi_local"
 
+STORAGE_VERSION = 1
+
 # Config
 CONF_LATITUDE = "latitude"
 CONF_LONGITUDE = "longitude"
@@ -22,6 +24,15 @@ WATER_SOURCE_AUTO = "auto"
 # Observation APIs
 HYDRO_BASE = "https://opendata-download-hydroobs.smhi.se/api/version/1.0"
 OCEAN_BASE = "https://opendata-download-ocobs.smhi.se/api/version/1.0"
+
+# STRÅNG solar analysis (modelled from observations).
+# Parameter 119 = Sunshine duration, minutes per hour (0-60). Verified 2026-12-05
+# against SMHI STRÅNG Open Data (strang1g) hourly+daily endpoints.
+STRANG_BASE = (
+    "https://opendata-download-metanalys.smhi.se/api/category/strang1g/version/1"
+    "/geotype/point"
+)
+STRANG_SUNSHINE_PARAM = 119
 # Hydro: 3=vattenstånd cm, 4=vattendragstemperatur
 # Ocean: 5=havstemperatur, 6=havsvattenstånd, 1=signifikant våghöjd
 

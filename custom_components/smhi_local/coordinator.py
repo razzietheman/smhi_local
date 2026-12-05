@@ -14,12 +14,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-STORAGE_VERSION = 1
 
 from .const import (
+    STORAGE_VERSION,
     API_FIRE_URL,
     API_URL,
     API_WARNINGS_URL,
+    STRANG_BASE,
+    STRANG_SUNSHINE_PARAM,
     BAD_VISIBILITY_KM,
     CACHE_MAX_AGE_MINUTES,
     CLOUD_LOOKAHEAD_MINUTES,
@@ -406,6 +408,7 @@ def _sunshine_hours_today(
     series: list[dict[str, Any]],
     hass: HomeAssistant | None,
     strang_hours: float | None = None,
+    strang_last_hour_end: str | None = None,
 ) -> dict[str, Any]:
     """Estimate today's sunshine hours.
 
@@ -465,8 +468,15 @@ def _sunshine_hours_today(
     # If STRÅNG has data, use it for the observed part of today and keep cloud
     # estimate only for future daylight hours not yet covered by STRÅNG.
     if strang_hours is not None:
-        # Estimate future daylight remaining (from now until end of local day)
-        # using forecast points; this avoids double-counting observed hours.
+        # Start forecast remainder at the end of the last completed STRÅNG hour.
+        # This prevents both gaps (STRÅNG lag) and double-counting (ongoing hour).
+        # Note: todo text suggested max(now,last_end) but that would drop the lag
+        # gap; using last_end (when known) is the correct boundary.
+        forecast_from = now
+        last_end_dt = dt_util.parse_datetime(strang_last_hour_end) if strang_last_hour_end else None
+        if last_end_dt is not None:
+            forecast_from = dt_util.as_utc(last_end_dt)
+
         future_cloud = 0.0
         for idx, (dt, data) in enumerate(points):
             local = dt_util.as_local(dt)
@@ -479,11 +489,10 @@ def _sunshine_hours_today(
                 hours = 1.0
             if hours <= 0 or hours > 12:
                 hours = 1.0
-            # only future portion
             interval_end = dt + timedelta(hours=hours)
-            if interval_end <= now:
+            if interval_end <= forecast_from:
                 continue
-            start = dt if dt >= now else now
+            start = dt if dt >= forecast_from else forecast_from
             rem_hours = (interval_end - start).total_seconds() / 3600
             if rem_hours <= 0:
                 continue
@@ -505,6 +514,7 @@ def _sunshine_hours_today(
             "sunshine_source": "smhi_strang_plus_forecast",
             "sunshine_observed_hours": round(float(strang_hours), 2),
             "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
+            "sunshine_strang_last_hour": strang_last_hour_end,
         }
 
     return {
@@ -1299,7 +1309,15 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         strang = data.get("strang") or {}
         strang_hours = strang.get("strang_sunshine_today_hours")
-        result.update(_sunshine_hours_today(series, self.hass, strang_hours=strang_hours))
+        strang_last_hour_end = strang.get("strang_last_hour_end")
+        result.update(
+            _sunshine_hours_today(
+                series,
+                self.hass,
+                strang_hours=strang_hours,
+                strang_last_hour_end=strang_last_hour_end,
+            )
+        )
 
         found_precip = False
         found_bad_vis = False
@@ -1764,9 +1782,14 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         STRÅNG is an analysis product (not a forecast). Values appear after the
         model has processed observations, so recent/today hours may be missing.
         A 404 is treated as normal "not available yet".
+
+        Parameter verified 2026-12-05 against SMHI STRÅNG Open Data (strang1g):
+        119 = "Sunshine duration" in minutes per hour (0-60). Daily interval
+        returns the same sum as hourly values for the same day.
         """
         lat = round(float(self.latitude), 3)
         lon = round(float(self.longitude), 3)
+        now_utc = dt_util.utcnow()
         now_local = dt_util.now()
         start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
         end_local = start_local + timedelta(days=1) - timedelta(hours=1)
@@ -1783,11 +1806,13 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     return {
                         "strang_sunshine_today_hours": None,
                         "strang_sunshine_status": "not_available",
+                        "strang_last_hour_end": None,
                     }
                 if resp.status != 200:
                     return {
                         "strang_sunshine_today_hours": None,
                         "strang_sunshine_status": f"http_{resp.status}",
+                        "strang_last_hour_end": None,
                     }
                 rows = await resp.json()
         except (TimeoutError, ClientError) as ex:
@@ -1795,16 +1820,20 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {
                 "strang_sunshine_today_hours": None,
                 "strang_sunshine_status": "error",
+                "strang_last_hour_end": None,
             }
         except Exception as ex:  # noqa: BLE001
             _LOGGER.warning("SMHI STRÅNG sunshine failed: %s", ex)
             return {
                 "strang_sunshine_today_hours": None,
                 "strang_sunshine_status": "error",
+                "strang_last_hour_end": None,
             }
 
         minutes_total = 0.0
         counted = 0
+        last_hour_end: str | None = None
+        last_hour_end_dt = None
         if isinstance(rows, list):
             for row in rows:
                 if not isinstance(row, dict):
@@ -1815,6 +1844,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
                 if dt_util.as_local(dt).date() != now_local.date():
                     continue
+                hour_end = dt_util.as_utc(dt) + timedelta(hours=1)
+                if hour_end > now_utc:
+                    continue
                 try:
                     val = float(row.get("value"))
                 except (TypeError, ValueError):
@@ -1823,16 +1855,21 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
                 minutes_total += val
                 counted += 1
+                if last_hour_end_dt is None or hour_end > last_hour_end_dt:
+                    last_hour_end_dt = hour_end
+                    last_hour_end = hour_end.isoformat()
 
         if counted == 0:
             return {
                 "strang_sunshine_today_hours": None,
                 "strang_sunshine_status": "no_data",
+                "strang_last_hour_end": None,
             }
         return {
             "strang_sunshine_today_hours": round(minutes_total / 60.0, 2),
             "strang_sunshine_status": "ok",
             "strang_sunshine_samples": counted,
+            "strang_last_hour_end": last_hour_end,
         }
 
     async def _async_fetch_water(

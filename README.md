@@ -6,7 +6,7 @@
 
 **Släppdatum:** 5 december 2026  
 **Minsta Home Assistant:** 2024.8.0  
-**Kvalitetsnivå:** Bronze  
+**Kvalitetsnivå:** Arbete pågår mot Bronze  
 **Typ:** Funktionsrelease · inga icke-bakåtkompatibla ändringar
 
 ---
