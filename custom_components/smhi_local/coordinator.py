@@ -55,6 +55,17 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# STRÅNG solar analysis (modelled from observations). Parameter 119 is sunshine
+# duration in minutes per hour (0-60). Data is produced after the fact; today's
+# values may be missing (404) until processed, so it is used as a best-effort
+# supplement for hours that already have analysis data.
+STRANG_BASE = (
+    "https://opendata-download-metanalys.smhi.se/api/category/strang1g/version/1"
+    "/geotype/point"
+)
+STRANG_SUNSHINE_PARAM = 119
+
+
 # Wsymb2 → precip type label
 _SYMBOL_PRECIP = {
     **{s: "Regnskurar" for s in (8, 9, 10)},
@@ -323,6 +334,184 @@ def _format_local_time(iso: str | None) -> str | None:
     if dt is None:
         return iso
     return dt_util.as_local(dt).strftime("%Y-%m-%d %H:%M")
+
+
+def _sunshine_factor(data: dict[str, Any]) -> float:
+    """Estimate direct-sun fraction (0..1) for a forecast interval.
+
+    Meteorological sunshine means the sun is above the horizon and direct sun
+    reaches the ground without being blocked by thick clouds. SMHI snow1g does
+    not provide sunshine duration, so we estimate it from cloud layers:
+    low/medium clouds block direct sun strongly, high thin clouds less.
+    Fog or active precipitation force the factor close to zero.
+    """
+    symbol = 0
+    try:
+        symbol = int(data.get("symbol_code") or 0)
+    except (TypeError, ValueError):
+        symbol = 0
+
+    def octa(key: str) -> float | None:
+        v = data.get(key)
+        try:
+            val = float(v)
+        except (TypeError, ValueError):
+            return None
+        if val in (-8.0, 9999.0) or val < 0:
+            return None
+        return max(0.0, min(8.0, val))
+
+    total = octa("cloud_area_fraction")
+    low = octa("low_type_cloud_area_fraction")
+    med = octa("medium_type_cloud_area_fraction")
+    high = octa("high_type_cloud_area_fraction")
+
+    if low is not None or med is not None or high is not None:
+        block = ((low or 0.0) * 1.0 + (med or 0.0) * 0.9 + (high or 0.0) * 0.3) / 8.0
+    elif total is not None:
+        block = total / 8.0
+    else:
+        if symbol == 1:
+            return 1.0
+        if symbol in (2, 3):
+            return 0.5
+        if symbol in (4, 5, 6):
+            return 0.1
+        return 0.0
+
+    factor = 1.0 - max(0.0, min(1.0, block))
+
+    # Fog blocks direct sun.
+    if symbol == 7:
+        factor = min(factor, 0.05)
+
+    # Active precipitation usually means no direct sunshine.
+    precip_symbols = {
+        8, 9, 10, 11, 18, 19, 20, 21,  # rain/drizzle/thunder
+        12, 13, 14, 22, 23, 24,         # sleet
+        15, 16, 17, 25, 26, 27,         # snow
+    }
+    pcat = data.get("precipitation_category")
+    try:
+        pcat_i = int(pcat) if pcat is not None else 0
+    except (TypeError, ValueError):
+        pcat_i = 0
+    if symbol in precip_symbols or pcat_i not in (0,):
+        factor = min(factor, 0.15)
+
+    return round(max(0.0, min(1.0, factor)), 3)
+
+
+def _sunshine_hours_today(
+    series: list[dict[str, Any]],
+    hass: HomeAssistant | None,
+    strang_hours: float | None = None,
+) -> dict[str, Any]:
+    """Estimate today's sunshine hours.
+
+    Uses SMHI STRÅNG (param 119, sunshine duration minutes/hour) when available
+    for the completed part of today. For remaining/future daylight intervals it
+    falls back to a cloud-cover estimate from the snow1g forecast.
+
+    STRÅNG is an analysis product and may lag or be missing; cloud estimate is
+    then used for the full day.
+    """
+    today = dt_util.now().date()
+    now = dt_util.now()
+
+    # Forecast cloud estimate for daylight intervals today.
+    cloud_total = 0.0
+    daylight_hours = 0.0
+    counted = 0
+    points: list[tuple[Any, dict[str, Any]]] = []
+    for e in series or []:
+        if not e or "time" not in e or "data" not in e:
+            continue
+        dt = dt_util.parse_datetime(e.get("time"))
+        if dt is None:
+            continue
+        points.append((dt, e.get("data") or {}))
+
+    for idx, (dt, data) in enumerate(points):
+        local = dt_util.as_local(dt)
+        if local.date() != today:
+            continue
+        if idx + 1 < len(points):
+            next_dt = points[idx + 1][0]
+            hours = (next_dt - dt).total_seconds() / 3600
+        else:
+            hours = 1.0
+        if hours <= 0 or hours > 12:
+            hours = 1.0
+
+        sample_offsets = (0.0, hours / 2.0, max(hours - 0.01, 0.0))
+        sun_samples = 0
+        for off in sample_offsets:
+            sample_dt = dt + timedelta(hours=off)
+            if not _is_night(sample_dt, hass):
+                sun_samples += 1
+        daylight_fraction = sun_samples / len(sample_offsets)
+        if daylight_fraction <= 0:
+            continue
+
+        factor = _sunshine_factor(data)
+        daylight_hours += hours * daylight_fraction
+        cloud_total += hours * daylight_fraction * factor
+        counted += 1
+
+    cloud_hours = round(cloud_total, 1) if counted > 0 else 0.0
+    daylight_hours_r = round(daylight_hours, 1) if counted > 0 else 0.0
+
+    # If STRÅNG has data, use it for the observed part of today and keep cloud
+    # estimate only for future daylight hours not yet covered by STRÅNG.
+    if strang_hours is not None:
+        # Estimate future daylight remaining (from now until end of local day)
+        # using forecast points; this avoids double-counting observed hours.
+        future_cloud = 0.0
+        for idx, (dt, data) in enumerate(points):
+            local = dt_util.as_local(dt)
+            if local.date() != today:
+                continue
+            if idx + 1 < len(points):
+                next_dt = points[idx + 1][0]
+                hours = (next_dt - dt).total_seconds() / 3600
+            else:
+                hours = 1.0
+            if hours <= 0 or hours > 12:
+                hours = 1.0
+            # only future portion
+            interval_end = dt + timedelta(hours=hours)
+            if interval_end <= now:
+                continue
+            start = dt if dt >= now else now
+            rem_hours = (interval_end - start).total_seconds() / 3600
+            if rem_hours <= 0:
+                continue
+            sample_offsets = (0.0, rem_hours / 2.0, max(rem_hours - 0.01, 0.0))
+            sun_samples = 0
+            for off in sample_offsets:
+                sample_dt = start + timedelta(hours=off)
+                if not _is_night(sample_dt, hass):
+                    sun_samples += 1
+            daylight_fraction = sun_samples / len(sample_offsets)
+            if daylight_fraction <= 0:
+                continue
+            future_cloud += rem_hours * daylight_fraction * _sunshine_factor(data)
+
+        total = float(strang_hours) + future_cloud
+        return {
+            "sunshine_hours_today": round(max(0.0, total), 1),
+            "sunshine_daylight_hours_today": daylight_hours_r,
+            "sunshine_source": "smhi_strang_plus_forecast",
+            "sunshine_observed_hours": round(float(strang_hours), 2),
+            "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
+        }
+
+    return {
+        "sunshine_hours_today": cloud_hours,
+        "sunshine_daylight_hours_today": daylight_hours_r,
+        "sunshine_source": "smhi_cloud_estimate",
+    }
 
 
 def _cloud_type(data: dict[str, Any]) -> str:
@@ -1094,6 +1283,11 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         horizon_48h = now_ts + 48 * 3600
 
         result: dict[str, Any] = {
+            "sunshine_hours_today": None,
+            "sunshine_daylight_hours_today": None,
+            "sunshine_source": "smhi_cloud_estimate",
+            "sunshine_observed_hours": None,
+            "sunshine_forecast_remaining_hours": None,
             "next_precip_type": "Ingen nederbörd väntas",
             "next_precip_amount": None,
             "next_precip_time": "Ingen nederbörd",
@@ -1103,6 +1297,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "next_bad_visibility_time": None,
             "next_snow_share": "Ingen nederbörd väntas",
         }
+        strang = data.get("strang") or {}
+        strang_hours = strang.get("strang_sunshine_today_hours")
+        result.update(_sunshine_hours_today(series, self.hass, strang_hours=strang_hours))
 
         found_precip = False
         found_bad_vis = False
@@ -1356,6 +1553,10 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("SMHI ice observations failed")
 
+        # --- STRÅNG sunshine duration (analysis, optional/best-effort) ---
+        # Best-effort only: do not preserve yesterday's value on failure.
+        result["strang"] = await self._async_fetch_strang_sunshine_today(self.session)
+
         # --- Resolve every layer independently, keeping the last good value ---
         previous = dict(self._last_good or {})
         layer_ok = {
@@ -1384,6 +1585,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if ok:
                     final[key] = result[key]
                     final[f"last_{key}_success_at"] = result[f"last_{key}_success_at"]
+            # STRÅNG is best-effort and date-specific; never carry old values.
+            final["strang"] = result.get("strang")
             # last_success_at deliberately stays at the last snow1g success.
             final["fetched_at"] = result["fetched_at"]
             final["latitude"] = lat
@@ -1553,6 +1756,83 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "warnings_list": items,
             "filter_area": area_opt or "geometry",
             "filter_mode": mode,
+        }
+
+    async def _async_fetch_strang_sunshine_today(self, session: ClientSession) -> dict[str, Any]:
+        """Fetch STRÅNG sunshine duration (param 119, minutes/hour) for local today.
+
+        STRÅNG is an analysis product (not a forecast). Values appear after the
+        model has processed observations, so recent/today hours may be missing.
+        A 404 is treated as normal "not available yet".
+        """
+        lat = round(float(self.latitude), 3)
+        lon = round(float(self.longitude), 3)
+        now_local = dt_util.now()
+        start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+        end_local = start_local + timedelta(days=1) - timedelta(hours=1)
+        start_utc = dt_util.as_utc(start_local)
+        end_utc = dt_util.as_utc(end_local)
+        fmt = "%Y%m%d%H"
+        url = (
+            f"{STRANG_BASE}/lon/{lon}/lat/{lat}/parameter/{STRANG_SUNSHINE_PARAM}/data.json"
+            f"?from={start_utc.strftime(fmt)}&to={end_utc.strftime(fmt)}&interval=hourly"
+        )
+        try:
+            async with session.get(url, timeout=20) as resp:
+                if resp.status == 404:
+                    return {
+                        "strang_sunshine_today_hours": None,
+                        "strang_sunshine_status": "not_available",
+                    }
+                if resp.status != 200:
+                    return {
+                        "strang_sunshine_today_hours": None,
+                        "strang_sunshine_status": f"http_{resp.status}",
+                    }
+                rows = await resp.json()
+        except (TimeoutError, ClientError) as ex:
+            self._report_fetch_error("strang", f"{type(ex).__name__}: {ex}")
+            return {
+                "strang_sunshine_today_hours": None,
+                "strang_sunshine_status": "error",
+            }
+        except Exception as ex:  # noqa: BLE001
+            _LOGGER.warning("SMHI STRÅNG sunshine failed: %s", ex)
+            return {
+                "strang_sunshine_today_hours": None,
+                "strang_sunshine_status": "error",
+            }
+
+        minutes_total = 0.0
+        counted = 0
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                ts = str(row.get("date_time") or "")
+                dt = dt_util.parse_datetime(ts)
+                if dt is None:
+                    continue
+                if dt_util.as_local(dt).date() != now_local.date():
+                    continue
+                try:
+                    val = float(row.get("value"))
+                except (TypeError, ValueError):
+                    continue
+                if val < 0 or val > 60:
+                    continue
+                minutes_total += val
+                counted += 1
+
+        if counted == 0:
+            return {
+                "strang_sunshine_today_hours": None,
+                "strang_sunshine_status": "no_data",
+            }
+        return {
+            "strang_sunshine_today_hours": round(minutes_total / 60.0, 2),
+            "strang_sunshine_status": "ok",
+            "strang_sunshine_samples": counted,
         }
 
     async def _async_fetch_water(

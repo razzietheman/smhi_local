@@ -282,8 +282,9 @@ def test_timeouts_are_logged_concisely_and_throttled(caplog):
     warnings = [
         r for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message
     ]
-    assert len(warnings) == 3  # snow1g, fire, warnings – once each
+    assert len(warnings) == 4  # snow1g, fire, warnings, strang – once each
     assert any("snow1g" in r.message and "TimeoutError" in r.message for r in warnings)
+    assert any("strang" in r.message and "TimeoutError" in r.message for r in warnings)
     assert all("Traceback" not in r.message for r in warnings)
 
 

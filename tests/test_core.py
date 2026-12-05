@@ -217,3 +217,80 @@ def test_precip_period_text_stops_at_first_dry_point():
     assert times[0] in text
     assert times[1] in text
     assert times[3] not in text
+
+
+def test_sunshine_factor_blocks_thick_clouds_and_precip():
+    assert coord_module._sunshine_factor({"cloud_area_fraction": 0, "symbol_code": 1}) == 1.0
+    assert coord_module._sunshine_factor({"cloud_area_fraction": 8, "symbol_code": 6}) == 0.0
+    # Low thick clouds block more than high thin clouds.
+    low = coord_module._sunshine_factor(
+        {"low_type_cloud_area_fraction": 8, "medium_type_cloud_area_fraction": 0, "high_type_cloud_area_fraction": 0, "symbol_code": 6}
+    )
+    high = coord_module._sunshine_factor(
+        {"low_type_cloud_area_fraction": 0, "medium_type_cloud_area_fraction": 0, "high_type_cloud_area_fraction": 8, "symbol_code": 3}
+    )
+    assert low < high
+    # Precipitation/fog clamp to near-zero even if cloud split is missing.
+    assert coord_module._sunshine_factor({"symbol_code": 18, "precipitation_category": 3}) <= 0.15
+    assert coord_module._sunshine_factor({"symbol_code": 7, "cloud_area_fraction": 2}) <= 0.05
+
+
+def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
+    from homeassistant.util import dt as dt_util
+
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # summer, local depends on tz stub
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    # Force _is_night to a simple deterministic rule for the test.
+    monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
+
+    series = []
+    for hour in range(0, 24):
+        series.append(
+            {
+                "time": dt.datetime(2026, 6, 20, hour, 0, tzinfo=UTC).isoformat(),
+                "data": {
+                    "cloud_area_fraction": 0,
+                    "low_type_cloud_area_fraction": 0,
+                    "medium_type_cloud_area_fraction": 0,
+                    "high_type_cloud_area_fraction": 0,
+                    "symbol_code": 1,
+                },
+            }
+        )
+
+    result = coord_module._sunshine_hours_today(series, hass=object())
+    assert result["sunshine_hours_today"] == result["sunshine_daylight_hours_today"]
+    # 14 hourly daylight slots (06..19) * 1h each in this deterministic rule.
+    assert result["sunshine_hours_today"] == 14.0
+    assert result["sunshine_source"] == "smhi_cloud_estimate"
+
+
+def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeypatch):
+    from homeassistant.util import dt as dt_util
+
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
+
+    series = []
+    for hour in range(0, 24):
+        series.append(
+            {
+                "time": dt.datetime(2026, 6, 20, hour, 0, tzinfo=UTC).isoformat(),
+                "data": {
+                    "cloud_area_fraction": 0,
+                    "symbol_code": 1,
+                    "low_type_cloud_area_fraction": 0,
+                    "medium_type_cloud_area_fraction": 0,
+                    "high_type_cloud_area_fraction": 0,
+                },
+            }
+        )
+
+    # STRÅNG says 3.5 observed hours so far today. With Europe/Stockholm (UTC+2)
+    # fixed_now is 14:00 local; remaining daylight intervals 14:00-20:00 local = 6h.
+    result = coord_module._sunshine_hours_today(series, hass=object(), strang_hours=3.5)
+    assert result["sunshine_source"] == "smhi_strang_plus_forecast"
+    assert result["sunshine_observed_hours"] == 3.5
+    assert result["sunshine_forecast_remaining_hours"] == 6.0
+    assert result["sunshine_hours_today"] == 9.5

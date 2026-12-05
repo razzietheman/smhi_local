@@ -355,6 +355,14 @@ SENSOR_TYPES: tuple[dict, ...] = (
 # Derived sensors (computed across timeSeries)
 DERIVED_SENSOR_TYPES: tuple[dict, ...] = (
     {
+        "key": "sunshine_hours_today",
+        "name": "Soltimmar idag",
+        "unit": "h",
+        "device_class": "duration",
+        "state_class": "measurement",
+        "icon": "mdi:white-balance-sunny",
+    },
+    {
         "key": "next_precip_type",
         "name": "Nästa nederbördstyp",
         "unit": None,

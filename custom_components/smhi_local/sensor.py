@@ -42,6 +42,7 @@ _DEVICE_CLASS_MAP = {
     "precipitation_intensity": SensorDeviceClass.PRECIPITATION_INTENSITY,
     "precipitation": SensorDeviceClass.PRECIPITATION,
     "timestamp": SensorDeviceClass.TIMESTAMP,
+    "duration": getattr(SensorDeviceClass, "DURATION", None),
 }
 
 _STATE_CLASS_MAP = {
@@ -206,6 +207,8 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         if self._key in ("thunder_risk_text", "next_precip_type", "next_bad_visibility", "next_precip_time", "next_snow_share"):
             return val
         if isinstance(val, float):
+            if self._key == "sunshine_hours_today":
+                return round(val, 1)
             return round(val, 2)
         return val
 
@@ -222,6 +225,18 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         if self._key == "next_bad_visibility":
             b = self.coordinator.derived_bundle()
             return {"time": b.get("next_bad_visibility_time")}
+        if self._key == "sunshine_hours_today":
+            b = self.coordinator.derived_bundle()
+            attrs = {
+                "daylight_hours_today": b.get("sunshine_daylight_hours_today"),
+                "source": b.get("sunshine_source"),
+                "method": "SMHI STRÅNG (observerade soltimmar) + molnuppskattning för resterande dag (snow1g)",
+            }
+            if b.get("sunshine_observed_hours") is not None:
+                attrs["observed_hours"] = b.get("sunshine_observed_hours")
+            if b.get("sunshine_forecast_remaining_hours") is not None:
+                attrs["forecast_remaining_hours"] = b.get("sunshine_forecast_remaining_hours")
+            return attrs
         return {}
 
 
