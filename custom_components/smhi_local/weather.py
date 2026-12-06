@@ -24,6 +24,8 @@ from homeassistant.util import dt as dt_util
 from .const import CACHE_MAX_AGE_MINUTES, CONF_NAME, DEFAULT_NAME, DOMAIN
 from .coordinator import SmhiLocalCoordinator, _is_night, _symbol_to_condition
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

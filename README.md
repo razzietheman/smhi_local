@@ -1,17 +1,35 @@
-# 🚀 SMHI Local 1.5.4
+# 🚀 SMHI Local 1.5.6
 
 > [!TIP]
-> Ny sensor: **Soltimmar idag** ☀️  
-> Integrationens prognos uppskattar hur många timmar solen faktiskt lyser direkt på marken idag – inte bara om det är dag, utan också om molnen släpper igenom solen.
+> **Soltimmar idag** är nu mer robust när SMHI STRÅNG ligger efter: sensorn tappar inte timmar i glappet och dubbelräknar inte pågående timme.
 
-**Släppdatum:** 5 december 2026  
+**Släppdatum:** 6 december 2026  
 **Minsta Home Assistant:** 2024.8.0  
 **Kvalitetsnivå:** Arbete pågår mot Bronze  
-**Typ:** Funktionsrelease · inga icke-bakåtkompatibla ändringar
+**Typ:** Underhåll/releasefix · inga icke-bakåtkompatibla ändringar
 
 ---
 
-## ☀️ Nytt i 1.5.4 – Soltimmar idag
+## 🛠️ Nytt i 1.5.6 – intern städning
+
+- **Koduppdelning:** formateringshjälpare flyttade till `formatting.py` (förberedelse för vidare uppdelning av `coordinator.py`).
+- **Weather:** `PARALLEL_UPDATES = 0` satt även för weather-plattformen.
+- **Dokumentation:** STRÅNG parameter 119 verifieringskommentar i koden.
+- **Releasefix:** manifest/test/README synkade till samma version.
+
+---
+
+## ☀️ Från 1.5.5 – säkrare soltimmar
+
+- **STRÅNG-lagg hanteras:** bara fullbordade STRÅNG-timmar räknas som observerade.
+- **Ingen dubbelräkning:** pågående timme räknas inte både som STRÅNG och prognos.
+- **Inget tids-glapp:** när STRÅNG ligger efter fylls gapet mellan sista STRÅNG-timme och nu med prognosuppskattning.
+- **Ny diagnostik:** attributet `strang_last_hour` visar sista STRÅNG-timme som ingick.
+- **Verifierad parameter:** STRÅNG parameter 119 (solskenstid, minuter/timme, 0–60) verifierad mot SMHI STRÅNG Open Data 2026-12-05.
+
+---
+
+## ☀️ Från 1.5.4 – Soltimmar idag
 
 Ny härledd sensor: **`Soltimmar idag`** (`h`).
 
