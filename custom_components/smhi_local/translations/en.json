@@ -9,10 +9,20 @@
           "latitude": "Latitude",
           "longitude": "Longitude"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure SMHI Local",
+        "description": "Update coordinates or name for this location.",
+        "data": {
+          "name": "Name",
+          "latitude": "Latitude",
+          "longitude": "Longitude"
+        }
       }
     },
     "abort": {
-      "already_configured": "This location is already configured"
+      "already_configured": "This location is already configured",
+      "reconfigure_successful": "Configuration updated"
     }
   },
   "options": {
@@ -38,6 +48,204 @@
           "enable_ice_data": "Fetch ice thickness etc. from hydroobs (seasonal – may be empty in summer).",
           "ice_station_id": "Optional. Empty = nearest ice-thickness station."
         }
+      }
+    }
+  },
+  "exceptions": {
+    "first_refresh_failed": {
+      "message": "Could not fetch initial SMHI data: {error}"
+    },
+    "forecast_unavailable": {
+      "message": "SMHI snow1g forecast unavailable and no cached forecast exists"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "air_temperature": {
+        "name": "Temperature"
+      },
+      "feels_like": {
+        "name": "Feels like"
+      },
+      "relative_humidity": {
+        "name": "Humidity"
+      },
+      "air_pressure_at_mean_sea_level": {
+        "name": "Air pressure"
+      },
+      "wind_speed": {
+        "name": "Wind speed"
+      },
+      "wind_speed_of_gust": {
+        "name": "Wind gust"
+      },
+      "wind_direction_sv": {
+        "name": "Wind direction"
+      },
+      "visibility_in_air": {
+        "name": "Visibility"
+      },
+      "precipitation_amount_mean": {
+        "name": "Precipitation"
+      },
+      "probability_of_precipitation": {
+        "name": "Precipitation probability"
+      },
+      "symbol_code": {
+        "name": "Weather symbol"
+      },
+      "condition_sv": {
+        "name": "Condition"
+      },
+      "cloud_type": {
+        "name": "Cloud type"
+      },
+      "cloud_cover_pct": {
+        "name": "Cloud cover"
+      },
+      "thunderstorm_probability": {
+        "name": "Thunder risk now"
+      },
+      "wind_from_direction": {
+        "name": "Wind direction degrees"
+      },
+      "cloud_base_altitude": {
+        "name": "Cloud base"
+      },
+      "cloud_top_altitude": {
+        "name": "Cloud top"
+      },
+      "low_cloud_pct": {
+        "name": "Low cloud cover"
+      },
+      "medium_cloud_pct": {
+        "name": "Medium cloud cover"
+      },
+      "high_cloud_pct": {
+        "name": "High cloud cover"
+      },
+      "precipitation_amount_min": {
+        "name": "Precipitation min"
+      },
+      "precipitation_amount_max": {
+        "name": "Precipitation max"
+      },
+      "precipitation_amount_median": {
+        "name": "Precipitation median"
+      },
+      "probability_of_frozen_precipitation": {
+        "name": "Frozen precipitation risk"
+      },
+      "sunshine_hours_today": {
+        "name": "Sunshine hours today"
+      },
+      "next_precip_type": {
+        "name": "Next precipitation type"
+      },
+      "next_precip_amount": {
+        "name": "Next precipitation amount"
+      },
+      "next_precip_time": {
+        "name": "Next precipitation time"
+      },
+      "precip_next_12h": {
+        "name": "Precipitation next 12h"
+      },
+      "thunder_risk_text": {
+        "name": "Thunder risk"
+      },
+      "thunder_risk_12h": {
+        "name": "Thunder risk max %"
+      },
+      "next_bad_visibility": {
+        "name": "Next poor visibility"
+      },
+      "next_snow_share": {
+        "name": "Next precipitation snow share"
+      },
+      "forecast_created": {
+        "name": "Forecast created"
+      },
+      "forecast_reference": {
+        "name": "Forecast reference time"
+      },
+      "grid_point": {
+        "name": "Grid point"
+      },
+      "fwi_index_sv": {
+        "name": "Fire risk"
+      },
+      "fwi": {
+        "name": "FWI value"
+      },
+      "fwiindex": {
+        "name": "FWI index"
+      },
+      "isi": {
+        "name": "Initial spread index (ISI)"
+      },
+      "bui": {
+        "name": "Buildup index (BUI)"
+      },
+      "ffmc": {
+        "name": "Fine fuel moisture code (FFMC)"
+      },
+      "dmc": {
+        "name": "Duff moisture code (DMC)"
+      },
+      "dc": {
+        "name": "Drought code (DC)"
+      },
+      "grassfire_sv": {
+        "name": "Grass fire risk"
+      },
+      "rn": {
+        "name": "Potential spread rate"
+      },
+      "forestdry": {
+        "name": "Forest dryness index"
+      },
+      "warnings_summary": {
+        "name": "Warnings"
+      },
+      "warnings_count": {
+        "name": "Warning count"
+      },
+      "water_level": {
+        "name": "Water level"
+      },
+      "water_temperature": {
+        "name": "Water temperature"
+      },
+      "wave_height": {
+        "name": "Wave height"
+      },
+      "water_station": {
+        "name": "Water station"
+      },
+      "water_station_distance": {
+        "name": "Water station distance"
+      },
+      "data_status": {
+        "name": "Data status"
+      },
+      "ice_thickness": {
+        "name": "Ice thickness"
+      },
+      "ice_station": {
+        "name": "Ice station"
+      },
+      "ice_station_distance": {
+        "name": "Ice station distance"
+      },
+      "ice_observed_at": {
+        "name": "Ice observed at"
+      },
+      "ice_status": {
+        "name": "Ice status"
+      },
+      "current": {
+        "name": "Current"
       }
     }
   }

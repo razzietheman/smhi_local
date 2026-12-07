@@ -10,12 +10,8 @@ from __future__ import annotations
 import datetime as dt
 import sys
 import types
-from typing import Generic, TypeVar
-from zoneinfo import ZoneInfo
 
-_T = TypeVar("_T")
-
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 
 def _module(name: str, **attrs) -> types.ModuleType:
@@ -156,15 +152,16 @@ except Exception:  # pragma: no cover - only used outside a HA environment
     _module("homeassistant.helpers.storage", Store=Store)
 
     class UpdateFailed(Exception):
-        pass
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args)
 
-    class DataUpdateCoordinator(Generic[_T]):
+    class DataUpdateCoordinator[T]:
         def __init__(self, hass, logger, *, name, update_interval, config_entry):
             self.hass = hass
             self.data = None
             self.last_update_success = True
 
-    class CoordinatorEntity(Generic[_T]):
+    class CoordinatorEntity[T]:
         def __init__(self, coordinator):
             self.coordinator = coordinator
 

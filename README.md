@@ -1,16 +1,48 @@
-# 🚀 SMHI Local 1.5.6
+# 🚀 SMHI Local 1.6.0
 
 > [!TIP]
-> **Soltimmar idag** är nu mer robust när SMHI STRÅNG ligger efter: sensorn tappar inte timmar i glappet och dubbelräknar inte pågående timme.
+> **1.6.0** fokuserar på kvalitet och intern struktur: `has_entity_name`-migrering, diagnostik, ikon-/exception-översättningar, reconfigure-flöde och säkrare uppdelning av coordinatorn.
 
-**Släppdatum:** 6 december 2026  
+**Släppdatum:** 7 december 2026  
 **Minsta Home Assistant:** 2024.8.0  
-**Kvalitetsnivå:** Arbete pågår mot Bronze  
-**Typ:** Underhåll/releasefix · inga icke-bakåtkompatibla ändringar
+**Kvalitetsnivå:** Arbete pågår mot Bronze (viktiga lokala kvalitetsregler på plats; officiell Home Assistant Brands-submission är extern)  
+**Typ:** Kvalitets-/strukturrelease · inga avsiktliga API-brytningar
+
+**English summary:** Quality/structure release. Adds `has_entity_name` migration, diagnostics, icon/exception translations, reconfigure flow, and a safer coordinator refactor. No intentional breaking API changes; entity unique IDs are unchanged.
 
 ---
 
-## 🛠️ Nytt i 1.5.6 – intern städning
+## 🆕 Nytt i 1.6.0
+
+- **`has_entity_name`-migrering:** sensorer använder nu Home Assistants entity-namnmodell med `translation_key` (unika ID:n oförändrade).
+- **Entity-/ikon-översättningar:** namn och ikoner finns via `translations/` + `icons.json`.
+- **Exception-översättningar:** setup-/uppdateringsfel använder översättningsbara HA-undantag.
+- **Diagnostik:** ny config entry-diagnostik med redaktion av koordinater/stations-ID.
+- **Reconfigure-flöde:** config entry kan konfigureras om via UI.
+- **Intern refaktor:** `coordinator.py` är uppdelad i mindre moduler (`api.py`, `derived.py`, `formatting.py`) med kompatibla wrappers för test/monkeypatch.
+- **Kvalitetsmetadata:** `quality_scale.yaml` uppdaterad till explicit/ärlig hassfest-stil.
+
+> [!NOTE]
+> Visningsnamn kan justeras av `has_entity_name`-migreringen, men entity-registrets unika ID:n är oförändrade.
+
+---
+
+## 🆕 New in 1.6.0 (English)
+
+- **`has_entity_name` migration:** sensors now use Home Assistant's entity naming model with `translation_key` (unique IDs unchanged).
+- **Entity/icon translations:** names and icons are provided via `translations/` + `icons.json`.
+- **Exception translations:** setup/update errors use translatable Home Assistant exceptions.
+- **Diagnostics:** new config-entry diagnostics with redaction of coordinates/station IDs.
+- **Reconfigure flow:** config entry can be reconfigured from the UI.
+- **Internal refactor:** `coordinator.py` was split into smaller modules (`api.py`, `derived.py`, `formatting.py`) with compatibility wrappers for tests/monkeypatching.
+- **Quality metadata:** `quality_scale.yaml` updated to an explicit, honest hassfest-style status.
+
+> [!NOTE]
+> Display names may change due to the `has_entity_name` migration, but entity registry unique IDs are unchanged.
+
+---
+
+## 🛠️ Tidigare i 1.5.6 – intern städning
 
 - **Koduppdelning:** formateringshjälpare flyttade till `formatting.py` (förberedelse för vidare uppdelning av `coordinator.py`).
 - **Weather:** `PARALLEL_UPDATES = 0` satt även för weather-plattformen.
@@ -109,13 +141,23 @@ Den nya sensorn skapas automatiskt efter omstart.
 
 ---
 
-## ✅ Verifierat för releasen
+## ✅ Verifierat för 1.6.0
 
-- `python3 -m py_compile custom_components/smhi_local/*.py` → OK
-- `python3 -m pytest -q` → **39 tester passerar**
-- Manifest, `strings.json`, translations och `hacs.json` → validerade
+- `python3 -m pytest -q` → **49 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- Manifest/README/testversion synkade till **1.6.0**
 
-Testerna täcker normalisering, symbol→condition, soltid, dagsdelar, nederbördsfilter, soltimmar/molnfilter, molnhöjdsfönster, TTL, per-lager-cache, varningsfilter, stations-ID, prognosfönster, tillgänglighet, timeout-loggning och config/options-flow.
+Testerna täcker bland annat normalisering, symbol→condition, soltid/soltimmar, molnhöjd, nederbördslogik, varningsfilter, vatten/is-stationer, cache/TTL, timeout-loggning, config/options/reconfigure-flow, entitetstillgänglighet och diagnostik-redaktion.
+
+---
+
+## ✅ Verified for 1.6.0 (English)
+
+- `python3 -m pytest -q` → **49 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- Manifest/README/test version synced to **1.6.0**
+
+Tests cover normalization, symbol→condition, sun/time logic, sunshine/cloud handling, precipitation logic, warning filtering, water/ice station handling, cache/TTL, timeout logging, config/options/reconfigure flow, entity availability, and diagnostics redaction.
 
 ---
 
@@ -125,3 +167,10 @@ Data från **SMHI Open Data**.
 Integrationen är märkt **SMHI Open Data Powered by Rasmus**.
 
 MIT-licens – se [LICENSE](LICENSE).
+
+## 🙏 Attribution (English)
+
+Data from **SMHI Open Data**.  
+This integration is labeled **SMHI Open Data Powered by Rasmus**.
+
+MIT License – see [LICENSE](LICENSE).

@@ -11,24 +11,33 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+
+try:
+    from homeassistant.helpers.entity import EntityCategory
+except Exception:  # pragma: no cover
+    from enum import StrEnum
+
+    class EntityCategory(StrEnum):
+        DIAGNOSTIC = "diagnostic"
+
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
-    CONF_NAME,
-    CONF_ENABLE_WATER,
     CONF_ENABLE_ICE,
+    CONF_ENABLE_WATER,
+    CONF_NAME,
     CONF_WATER_SOURCE,
     DATA_STATUS_SENSOR_TYPES,
     DEFAULT_NAME,
     DERIVED_SENSOR_TYPES,
     DOMAIN,
     FIRE_SENSOR_TYPES,
+    ICE_SENSOR_TYPES,
     META_SENSOR_TYPES,
     SENSOR_TYPES,
     WARNING_SENSOR_TYPES,
     WATER_SENSOR_TYPES,
-    ICE_SENSOR_TYPES,
     WATER_SOURCE_OFF,
 )
 from .coordinator import SmhiLocalCoordinator
@@ -96,6 +105,8 @@ async def async_setup_entry(
 class SmhiEntity(CoordinatorEntity[SmhiLocalCoordinator]):
     """Base entity: hide stale cached data, keep the status sensor available."""
 
+    _attr_has_entity_name = True
+
     @property
     def available(self) -> bool:
         return super().available and not self.coordinator.data_is_stale
@@ -115,8 +126,6 @@ def _device_info(entry: ConfigEntry, device_name: str) -> DeviceInfo:
 class SmhiFieldSensor(SmhiEntity, SensorEntity):
     """Single field from nearest SMHI timeSeries point."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -127,10 +136,9 @@ class SmhiFieldSensor(SmhiEntity, SensorEntity):
         """Initialize."""
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"
         self._attr_native_unit_of_measurement = desc.get("unit")
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         dc = desc.get("device_class")
         self._attr_device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
         sc = desc.get("state_class")
@@ -177,8 +185,6 @@ class SmhiFieldSensor(SmhiEntity, SensorEntity):
 class SmhiDerivedSensor(SmhiEntity, SensorEntity):
     """Sensor derived by scanning the full forecast series."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -189,10 +195,9 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         """Initialize."""
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"
         self._attr_native_unit_of_measurement = desc.get("unit")
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         dc = desc.get("device_class")
         self._attr_device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
         sc = desc.get("state_class")
@@ -247,9 +252,7 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
 class SmhiCurrentSensor(SmhiEntity, SensorEntity):
     """Summary sensor: state = symbol_code, attributes = all current fields."""
 
-    _attr_has_entity_name = False
-    _attr_name = "Current"
-    _attr_icon = "mdi:weather-partly-cloudy"
+    _attr_translation_key = "current"
 
     def __init__(
         self,
@@ -302,7 +305,7 @@ class SmhiCurrentSensor(SmhiEntity, SensorEntity):
 class SmhiMetaSensor(SmhiEntity, SensorEntity):
     """Forecast metadata (created time, grid point)."""
 
-    _attr_has_entity_name = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(
         self,
@@ -313,9 +316,8 @@ class SmhiMetaSensor(SmhiEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         self._attr_device_info = _device_info(entry, device_name)
 
     @property
@@ -326,8 +328,6 @@ class SmhiMetaSensor(SmhiEntity, SensorEntity):
 class SmhiFireSensor(SmhiEntity, SensorEntity):
     """Fire weather index sensors (fwif1g daily)."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -337,10 +337,9 @@ class SmhiFireSensor(SmhiEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_fire_{self._key}"
         self._attr_native_unit_of_measurement = desc.get("unit")
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         sc = desc.get("state_class")
         self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
         self._attr_device_info = _device_info(entry, device_name)
@@ -365,8 +364,6 @@ class SmhiFireSensor(SmhiEntity, SensorEntity):
 class SmhiWarningSensor(SmhiEntity, SensorEntity):
     """IBWW weather warnings summary."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -376,9 +373,8 @@ class SmhiWarningSensor(SmhiEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_warn_{self._key}"
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         sc = desc.get("state_class")
         self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
         self._attr_device_info = _device_info(entry, device_name)
@@ -399,8 +395,6 @@ class SmhiWarningSensor(SmhiEntity, SensorEntity):
 class SmhiWaterSensor(SmhiEntity, SensorEntity):
     """Optional hydro/ocean observation sensors."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -415,9 +409,8 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         self._state_class_cfg = desc.get("state_class")
         dc = desc.get("device_class")
         self._device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_water_{self._key}"
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         # Do NOT set _attr_device_class – property clears it for text states
         self._attr_device_info = _device_info(entry, device_name)
 
@@ -477,8 +470,6 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
 class SmhiIceSensor(SmhiEntity, SensorEntity):
     """Optional ice observation sensors (hydroobs, seasonal)."""
 
-    _attr_has_entity_name = False
-
     def __init__(
         self,
         coordinator: SmhiLocalCoordinator,
@@ -493,9 +484,8 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
         self._state_class_cfg = desc.get("state_class")
         dc = desc.get("device_class")
         self._device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
-        self._attr_name = desc["name"]
         self._attr_unique_id = f"{entry.entry_id}_ice_{self._key}"
-        self._attr_icon = desc.get("icon")
+        self._attr_translation_key = self._key
         self._attr_device_info = _device_info(entry, device_name)
 
     def _ice_enabled(self) -> bool:
@@ -552,7 +542,8 @@ class SmhiStatusSensor(CoordinatorEntity[SmhiLocalCoordinator], SensorEntity):
     forecast itself was actually fetched successfully.
     """
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(
         self,
@@ -562,9 +553,9 @@ class SmhiStatusSensor(CoordinatorEntity[SmhiLocalCoordinator], SensorEntity):
         desc: dict[str, Any],
     ) -> None:
         super().__init__(coordinator)
-        self._attr_name = desc["name"]
-        self._attr_unique_id = f"{entry.entry_id}_{desc['key']}"
-        self._attr_icon = desc.get("icon")
+        self._key = desc["key"]
+        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
+        self._attr_translation_key = self._key
         self._attr_device_info = _device_info(entry, device_name)
 
     @property

@@ -1,23 +1,112 @@
 rules:
-  config_flow: done
-  entity_unique_id: done
-  has_entity_name: done
-  docs_installation_instructions: done
-  action_setup: exempt  # no custom services/actions
-  appropriate_polling: done
-  brands: done
-  common_modules_brand_support: todo
-  config_entry_unloading: done
-  config_flow_test_coverage: done
-  dependency_transparency: done
-  discovery: exempt
-  entity_unavailable: done
-  exception_translations: todo
-  icon_translations: todo
-  parallel_updates: done
-  reauthentication_flow: exempt
-  reconfiguration_flow: todo
-  repair_issues: todo
-  runtime_data: done
-  test_before_setup: done
-  unique_config_entry: done
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: No custom services/actions.
+  appropriate-polling: done
+  brands:
+    status: exempt
+    comment: Local brand assets exist in custom_components/smhi_local/brand; official Home Assistant Brands submission is external.
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency: done
+  docs-actions:
+    status: exempt
+    comment: No custom services/actions.
+  docs-conditions:
+    status: exempt
+    comment: No custom conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions:
+    status: exempt
+    comment: Standard integration removal; no extra steps.
+  docs-triggers:
+    status: exempt
+    comment: No custom triggers.
+  entity-event-setup:
+    status: exempt
+    comment: No event subscriptions.
+  entity-unique-id: done
+  has-entity-name:
+    status: done
+    comment: Sensor entities use has_entity_name with translation_key-based names; unique_ids unchanged.
+  runtime-data: done
+  test-before-configure:
+    status: exempt
+    comment: No external auth/connection to validate during config flow; user supplies coordinates.
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: No custom services/actions.
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner:
+    status: exempt
+    comment: Custom/HACS integration; not a Home Assistant core integration.
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: No authentication.
+  test-coverage:
+    status: todo
+    comment: Coverage percentage not measured in this environment.
+
+  # Gold (partial)
+  devices: done
+  diagnostics:
+    status: done
+    comment: Config-entry diagnostics with redaction of coordinates/station identifiers.
+  discovery:
+    status: exempt
+    comment: Location-based forecast is configured manually.
+  discovery-update-info:
+    status: exempt
+    comment: No network-discovered devices.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: Service integration backed by SMHI Open Data, not physical devices.
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: No dynamic device discovery.
+  entity-category:
+    status: done
+    comment: Metadata and data-status sensors use EntityCategory.DIAGNOSTIC.
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: todo
+    comment: Optional sensors can be reviewed for disabled-by-default defaults.
+  entity-translations:
+    status: done
+    comment: Entity names use translation keys with strings/translations (en/sv) and icon translations.
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: exempt
+    comment: No user-actionable repair scenarios.
+  stale-devices:
+    status: exempt
+    comment: Single service device per config entry.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: Uses aiohttp via Home Assistant helpers; no third-party API client package.
+  inject-websession: done
+  strict-typing:
+    status: todo
+    comment: Not fully strict-typed.

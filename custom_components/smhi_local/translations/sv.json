@@ -9,10 +9,20 @@
           "latitude": "Latitud",
           "longitude": "Longitud"
         }
+      },
+      "reconfigure": {
+        "title": "Konfigurera om SMHI Local",
+        "description": "Uppdatera koordinater eller namn för platsen.",
+        "data": {
+          "name": "Namn",
+          "latitude": "Latitud",
+          "longitude": "Longitud"
+        }
       }
     },
     "abort": {
-      "already_configured": "Denna plats är redan konfigurerad"
+      "already_configured": "Denna plats är redan konfigurerad",
+      "reconfigure_successful": "Konfigurationen uppdaterades"
     }
   },
   "options": {
@@ -38,6 +48,204 @@
           "enable_ice_data": "Hämtar istjocklek m.m. från hydroobs (säsongsdata – kan saknas på sommaren).",
           "ice_station_id": "Valfritt. Tomt = närmaste station med istjocklek."
         }
+      }
+    }
+  },
+  "exceptions": {
+    "first_refresh_failed": {
+      "message": "Could not fetch initial SMHI data: {error}"
+    },
+    "forecast_unavailable": {
+      "message": "SMHI snow1g-prognos är otillgänglig och ingen cachelagrad prognos finns"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "air_temperature": {
+        "name": "Temperatur"
+      },
+      "feels_like": {
+        "name": "Känns som"
+      },
+      "relative_humidity": {
+        "name": "Luftfuktighet"
+      },
+      "air_pressure_at_mean_sea_level": {
+        "name": "Lufttryck"
+      },
+      "wind_speed": {
+        "name": "Vindhastighet"
+      },
+      "wind_speed_of_gust": {
+        "name": "Vindby"
+      },
+      "wind_direction_sv": {
+        "name": "Vindriktning"
+      },
+      "visibility_in_air": {
+        "name": "Sikt"
+      },
+      "precipitation_amount_mean": {
+        "name": "Nederbörd"
+      },
+      "probability_of_precipitation": {
+        "name": "Nederbördsrisk"
+      },
+      "symbol_code": {
+        "name": "Vädersymbol"
+      },
+      "condition_sv": {
+        "name": "Förhållande"
+      },
+      "cloud_type": {
+        "name": "Molntyp"
+      },
+      "cloud_cover_pct": {
+        "name": "Molnmängd"
+      },
+      "thunderstorm_probability": {
+        "name": "Åskrisk nu"
+      },
+      "wind_from_direction": {
+        "name": "Vindriktning grader"
+      },
+      "cloud_base_altitude": {
+        "name": "Molnbas"
+      },
+      "cloud_top_altitude": {
+        "name": "Molntopp"
+      },
+      "low_cloud_pct": {
+        "name": "Lågt molntäcke"
+      },
+      "medium_cloud_pct": {
+        "name": "Medelhögt molntäcke"
+      },
+      "high_cloud_pct": {
+        "name": "Högt molntäcke"
+      },
+      "precipitation_amount_min": {
+        "name": "Nederbörd min"
+      },
+      "precipitation_amount_max": {
+        "name": "Nederbörd max"
+      },
+      "precipitation_amount_median": {
+        "name": "Nederbörd median"
+      },
+      "probability_of_frozen_precipitation": {
+        "name": "Risk för frusen nederbörd"
+      },
+      "sunshine_hours_today": {
+        "name": "Soltimmar idag"
+      },
+      "next_precip_type": {
+        "name": "Nästa nederbördstyp"
+      },
+      "next_precip_amount": {
+        "name": "Nästa nederbördsmängd"
+      },
+      "next_precip_time": {
+        "name": "Nästa nederbördstid"
+      },
+      "precip_next_12h": {
+        "name": "Nederbörd kommande 12h"
+      },
+      "thunder_risk_text": {
+        "name": "Åskrisk"
+      },
+      "thunder_risk_12h": {
+        "name": "Åskrisk max %"
+      },
+      "next_bad_visibility": {
+        "name": "Nästa dåliga sikt"
+      },
+      "next_snow_share": {
+        "name": "Snöandel nästa nederbörd"
+      },
+      "forecast_created": {
+        "name": "Prognos skapad"
+      },
+      "forecast_reference": {
+        "name": "Prognos referenstid"
+      },
+      "grid_point": {
+        "name": "Modellpunkt"
+      },
+      "fwi_index_sv": {
+        "name": "Brandrisk"
+      },
+      "fwi": {
+        "name": "FWI-värde"
+      },
+      "fwiindex": {
+        "name": "FWI-index"
+      },
+      "isi": {
+        "name": "Initial spridning (ISI)"
+      },
+      "bui": {
+        "name": "Bränsleupplag (BUI)"
+      },
+      "ffmc": {
+        "name": "Fint bränsle (FFMC)"
+      },
+      "dmc": {
+        "name": "Duff moisture (DMC)"
+      },
+      "dc": {
+        "name": "Drought code (DC)"
+      },
+      "grassfire_sv": {
+        "name": "Gräsbrandsrisk"
+      },
+      "rn": {
+        "name": "Potentiell spridningshastighet"
+      },
+      "forestdry": {
+        "name": "Skogstorkt index"
+      },
+      "warnings_summary": {
+        "name": "Varningar"
+      },
+      "warnings_count": {
+        "name": "Antal varningar"
+      },
+      "water_level": {
+        "name": "Vattenstånd"
+      },
+      "water_temperature": {
+        "name": "Vattentemperatur"
+      },
+      "wave_height": {
+        "name": "Våghöjd"
+      },
+      "water_station": {
+        "name": "Vattenstation"
+      },
+      "water_station_distance": {
+        "name": "Avstånd till vattenstation"
+      },
+      "data_status": {
+        "name": "Datastatus"
+      },
+      "ice_thickness": {
+        "name": "Istjocklek"
+      },
+      "ice_station": {
+        "name": "Isstation"
+      },
+      "ice_station_distance": {
+        "name": "Avstånd till isstation"
+      },
+      "ice_observed_at": {
+        "name": "Is observationstid"
+      },
+      "ice_status": {
+        "name": "Isstatus"
+      },
+      "current": {
+        "name": "Aktuellt"
       }
     }
   }

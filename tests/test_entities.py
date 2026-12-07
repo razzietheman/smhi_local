@@ -4,11 +4,11 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 
-from custom_components.smhi_local.const import SENSOR_TYPES, DATA_STATUS_SENSOR_TYPES
+from custom_components.smhi_local.const import DATA_STATUS_SENSOR_TYPES, SENSOR_TYPES
 from custom_components.smhi_local.sensor import SmhiFieldSensor, SmhiStatusSensor
 from custom_components.smhi_local.weather import SmhiWeatherEntity
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 
 def point(minutes_from_now: float, temp: float) -> dict:
@@ -84,5 +84,6 @@ def test_status_sensor_has_unique_id_and_name():
     desc = DATA_STATUS_SENSOR_TYPES[0]
     sensor = SmhiStatusSensor(coord, entry, "SMHI", desc)
     assert sensor._attr_unique_id == "abc_data_status"
-    assert sensor._attr_name == "Datastatus"
+    assert sensor._attr_translation_key == "data_status"
+    assert sensor._attr_has_entity_name is True
     assert SENSOR_TYPES  # sanity: existing sensors still defined

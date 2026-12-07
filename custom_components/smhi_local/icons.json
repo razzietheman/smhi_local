@@ -1,0 +1,192 @@
+{
+  "entity": {
+    "sensor": {
+      "air_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "feels_like": {
+        "default": "mdi:thermometer-lines"
+      },
+      "relative_humidity": {
+        "default": "mdi:water-percent"
+      },
+      "air_pressure_at_mean_sea_level": {
+        "default": "mdi:gauge"
+      },
+      "wind_speed": {
+        "default": "mdi:weather-windy"
+      },
+      "wind_speed_of_gust": {
+        "default": "mdi:weather-windy-variant"
+      },
+      "wind_direction_sv": {
+        "default": "mdi:compass"
+      },
+      "visibility_in_air": {
+        "default": "mdi:eye"
+      },
+      "precipitation_amount_mean": {
+        "default": "mdi:weather-pouring"
+      },
+      "probability_of_precipitation": {
+        "default": "mdi:weather-rainy"
+      },
+      "symbol_code": {
+        "default": "mdi:weather-partly-cloudy"
+      },
+      "condition_sv": {
+        "default": "mdi:weather-cloudy"
+      },
+      "cloud_type": {
+        "default": "mdi:cloud-outline"
+      },
+      "cloud_cover_pct": {
+        "default": "mdi:cloud"
+      },
+      "thunderstorm_probability": {
+        "default": "mdi:weather-lightning"
+      },
+      "wind_from_direction": {
+        "default": "mdi:compass-outline"
+      },
+      "cloud_base_altitude": {
+        "default": "mdi:arrow-collapse-down"
+      },
+      "cloud_top_altitude": {
+        "default": "mdi:arrow-collapse-up"
+      },
+      "low_cloud_pct": {
+        "default": "mdi:weather-cloudy"
+      },
+      "medium_cloud_pct": {
+        "default": "mdi:weather-cloudy"
+      },
+      "high_cloud_pct": {
+        "default": "mdi:weather-cloudy"
+      },
+      "precipitation_amount_min": {
+        "default": "mdi:weather-rainy"
+      },
+      "precipitation_amount_max": {
+        "default": "mdi:weather-pouring"
+      },
+      "precipitation_amount_median": {
+        "default": "mdi:weather-rainy"
+      },
+      "probability_of_frozen_precipitation": {
+        "default": "mdi:snowflake-alert"
+      },
+      "sunshine_hours_today": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "next_precip_type": {
+        "default": "mdi:weather-rainy"
+      },
+      "next_precip_amount": {
+        "default": "mdi:cup-water"
+      },
+      "next_precip_time": {
+        "default": "mdi:clock-outline"
+      },
+      "precip_next_12h": {
+        "default": "mdi:weather-pouring"
+      },
+      "thunder_risk_text": {
+        "default": "mdi:weather-lightning"
+      },
+      "thunder_risk_12h": {
+        "default": "mdi:weather-lightning"
+      },
+      "next_bad_visibility": {
+        "default": "mdi:eye-off"
+      },
+      "next_snow_share": {
+        "default": "mdi:snowflake"
+      },
+      "forecast_created": {
+        "default": "mdi:clock-check-outline"
+      },
+      "forecast_reference": {
+        "default": "mdi:clock-start"
+      },
+      "grid_point": {
+        "default": "mdi:map-marker-radius"
+      },
+      "fwi_index_sv": {
+        "default": "mdi:pine-tree-fire"
+      },
+      "fwi": {
+        "default": "mdi:fire"
+      },
+      "fwiindex": {
+        "default": "mdi:numeric"
+      },
+      "isi": {
+        "default": "mdi:spread"
+      },
+      "bui": {
+        "default": "mdi:tree"
+      },
+      "ffmc": {
+        "default": "mdi:leaf"
+      },
+      "dmc": {
+        "default": "mdi:layers-triple"
+      },
+      "dc": {
+        "default": "mdi:water-off"
+      },
+      "grassfire_sv": {
+        "default": "mdi:grass"
+      },
+      "rn": {
+        "default": "mdi:speedometer"
+      },
+      "forestdry": {
+        "default": "mdi:forest"
+      },
+      "warnings_summary": {
+        "default": "mdi:alert"
+      },
+      "warnings_count": {
+        "default": "mdi:counter"
+      },
+      "water_level": {
+        "default": "mdi:waves"
+      },
+      "water_temperature": {
+        "default": "mdi:thermometer-water"
+      },
+      "wave_height": {
+        "default": "mdi:wave"
+      },
+      "water_station": {
+        "default": "mdi:map-marker"
+      },
+      "water_station_distance": {
+        "default": "mdi:map-marker-distance"
+      },
+      "data_status": {
+        "default": "mdi:database-check"
+      },
+      "ice_thickness": {
+        "default": "mdi:snowflake-thermometer"
+      },
+      "ice_station": {
+        "default": "mdi:map-marker"
+      },
+      "ice_station_distance": {
+        "default": "mdi:map-marker-distance"
+      },
+      "ice_observed_at": {
+        "default": "mdi:clock-outline"
+      },
+      "ice_status": {
+        "default": "mdi:ice-cream"
+      },
+      "current": {
+        "default": "mdi:weather-partly-cloudy"
+      }
+    }
+  }
+}

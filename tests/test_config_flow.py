@@ -112,3 +112,98 @@ def test_options_flow_submits_user_input():
     assert result["data"][CONF_UPDATE_INTERVAL] == 1800
     assert result["data"][CONF_WARNING_AREA] == "Västra Götaland"
     assert result["data"][CONF_ENABLE_WATER] is True
+
+
+def test_options_flow_defaults_when_entry_missing():
+    flow = object.__new__(SmhiLocalOptionsFlow)
+    flow.hass = Hass(Entry({}))
+    flow.handler = "missing-entry"
+    # no config_entry attribute
+    assert flow._current_options() == {}
+    flow.async_show_form = lambda **kw: kw
+    form = asyncio.run(flow.async_step_init())
+    assert form["step_id"] == "init"
+    defaults = {
+        k.schema: (k.default() if callable(k.default) else k.default)
+        for k in form["data_schema"].schema
+        if hasattr(k, "schema")
+    }
+    assert defaults["update_interval"] == DEFAULT_UPDATE_INTERVAL
+
+
+def test_reconfigure_flow_shows_form_and_updates_entry():
+    entry = Entry({}, data={"name": "SMHI", "latitude": 58.39, "longitude": 13.84}, entry_id="entry-1")
+    flow = object.__new__(SmhiLocalConfigFlow)
+    flow.hass = Hass(entry)
+
+    # Stub HA helpers used by reconfigure flow.
+    flow._get_reconfigure_entry = lambda: entry
+    flow.async_show_form = lambda **kw: kw
+    async def fake_set_unique_id(uid):
+        flow.unique_id = uid
+    flow.async_set_unique_id = fake_set_unique_id
+    flow._abort_if_unique_id_mismatch = lambda: None
+    def fake_update_reload_and_abort(entry, data_updates=None, **kwargs):
+        return {"type": "abort", "reason": "reconfigure_successful", "data_updates": data_updates}
+    flow.async_update_reload_and_abort = fake_update_reload_and_abort
+
+    # Show form
+    form = asyncio.run(flow.async_step_reconfigure(None))
+    assert form["step_id"] == "reconfigure"
+
+    # Submit
+    result = asyncio.run(
+        flow.async_step_reconfigure(
+            {"name": "Hemma", "latitude": 59.33, "longitude": 18.07}
+        )
+    )
+    assert result["type"] == "abort"
+    assert result["reason"] == "reconfigure_successful"
+    assert result["data_updates"]["name"] == "Hemma"
+    assert result["data_updates"]["latitude"] == 59.33
+    assert result["data_updates"]["longitude"] == 18.07
+
+
+def test_user_step_shows_form_with_home_defaults():
+    flow = object.__new__(SmhiLocalConfigFlow)
+    flow.hass = Hass(Entry({}))
+    flow.async_show_form = lambda **kw: kw
+
+    form = asyncio.run(flow.async_step_user(None))
+
+    assert form["step_id"] == "user"
+    defaults = {
+        k.schema: (k.default() if callable(k.default) else k.default)
+        for k in form["data_schema"].schema
+        if hasattr(k, "schema")
+    }
+    assert defaults["name"] == DEFAULT_NAME
+    assert defaults["latitude"] == 58.39
+    assert defaults["longitude"] == 13.84
+
+
+def test_reconfigure_flow_aborts_on_unique_id_mismatch():
+    entry = Entry({}, data={"name": "SMHI", "latitude": 58.39, "longitude": 13.84}, entry_id="entry-1")
+    flow = object.__new__(SmhiLocalConfigFlow)
+    flow.hass = Hass(entry)
+    flow._get_reconfigure_entry = lambda: entry
+
+    async def fake_set_unique_id(uid):
+        flow.unique_id = uid
+    flow.async_set_unique_id = fake_set_unique_id
+
+    class Abort(Exception):
+        pass
+
+    def mismatch():
+        raise Abort("mismatch")
+
+    flow._abort_if_unique_id_mismatch = mismatch
+    flow.async_update_reload_and_abort = lambda *a, **k: {"type": "abort", "reason": "reconfigure_successful"}
+
+    try:
+        asyncio.run(flow.async_step_reconfigure({"name": "X", "latitude": 1.0, "longitude": 2.0}))
+    except Abort as ex:
+        assert str(ex) == "mismatch"
+    else:
+        raise AssertionError("Expected unique-id mismatch abort")

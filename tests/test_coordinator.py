@@ -16,7 +16,7 @@ from custom_components.smhi_local.coordinator import (
     _obs_nearest_station,
 )
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 
 def iso(offset_minutes: float = 0) -> str:

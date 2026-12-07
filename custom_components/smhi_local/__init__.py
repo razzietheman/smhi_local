@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .const import DOMAIN
 from .coordinator import SmhiLocalCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,7 +28,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmhiConfigEntry) -> bool
     try:
         await coordinator.async_config_entry_first_refresh()
     except Exception as ex:
-        raise ConfigEntryNotReady(f"SMHI first refresh failed: {ex}") from ex
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="first_refresh_failed",
+            translation_placeholders={"error": str(ex)},
+        ) from ex
 
     entry.runtime_data = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))

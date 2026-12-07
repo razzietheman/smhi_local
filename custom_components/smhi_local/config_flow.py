@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_NAME
 from homeassistant.core import callback
@@ -12,13 +11,13 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
+    CONF_ENABLE_ICE,
+    CONF_ENABLE_WATER,
+    CONF_ICE_STATION_ID,
     CONF_UPDATE_INTERVAL,
     CONF_WARNING_AREA,
-    CONF_ENABLE_WATER,
     CONF_WATER_SOURCE,
     CONF_WATER_STATION_ID,
-    CONF_ENABLE_ICE,
-    CONF_ICE_STATION_ID,
     DEFAULT_NAME,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
@@ -74,8 +73,52 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
-                    vol.Required(CONF_LATITUDE, default=hass_lat): cv.latitude,
-                    vol.Required(CONF_LONGITUDE, default=hass_lon): cv.longitude,
+                    vol.Required(CONF_LATITUDE, default=hass_lat): getattr(cv, 'latitude', vol.Coerce(float)),
+                    vol.Required(CONF_LONGITUDE, default=hass_lon): getattr(cv, 'longitude', vol.Coerce(float)),
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Handle reconfiguration of an existing entry."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        current = {**entry.data, **entry.options}
+
+        if user_input is not None:
+            lat = user_input[CONF_LATITUDE]
+            lon = user_input[CONF_LONGITUDE]
+            name = user_input.get(CONF_NAME) or current.get(CONF_NAME) or DEFAULT_NAME
+            await self.async_set_unique_id(f"smhi_{round(lat, 3)}_{round(lon, 3)}")
+            self._abort_if_unique_id_mismatch()
+            return self.async_update_reload_and_abort(
+                entry,
+                data_updates={
+                    CONF_NAME: name,
+                    CONF_LATITUDE: lat,
+                    CONF_LONGITUDE: lon,
+                },
+            )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_NAME,
+                        default=current.get(CONF_NAME, DEFAULT_NAME),
+                    ): str,
+                    vol.Required(
+                        CONF_LATITUDE,
+                        default=current.get(CONF_LATITUDE, self.hass.config.latitude),
+                    ): getattr(cv, 'latitude', vol.Coerce(float)),
+                    vol.Required(
+                        CONF_LONGITUDE,
+                        default=current.get(CONF_LONGITUDE, self.hass.config.longitude),
+                    ): getattr(cv, 'longitude', vol.Coerce(float)),
                 }
             ),
             errors=errors,

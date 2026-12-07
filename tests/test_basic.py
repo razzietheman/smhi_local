@@ -1,6 +1,6 @@
 """Basic smoke tests for SMHI Local."""
-from pathlib import Path
 import json
+from pathlib import Path
 
 
 def test_manifest_version():
@@ -8,7 +8,7 @@ def test_manifest_version():
     data = json.loads(manifest.read_text(encoding="utf-8"))
     assert data["domain"] == "smhi_local"
     assert data["config_flow"] is True
-    assert data["version"] == "1.5.6"
+    assert data["version"] == "1.6.0"
 
 
 def test_const_imports():
