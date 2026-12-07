@@ -78,6 +78,23 @@ except Exception:  # pragma: no cover - only used outside a HA environment
         def _abort_if_unique_id_configured(self):
             return None
 
+        def _async_current_entries(self):
+            return []
+
+        def _get_reconfigure_entry(self):
+            return getattr(self, "config_entry", None)
+
+        def async_abort(self, **kwargs):
+            return {"type": "abort", **kwargs}
+
+        def async_update_reload_and_abort(self, entry, *, unique_id=None, data_updates=None, **kwargs):
+            return {
+                "type": "abort",
+                "reason": "reconfigure_successful",
+                "unique_id": unique_id,
+                "data_updates": data_updates,
+            }
+
         def async_show_form(self, **kwargs):
             return kwargs
 

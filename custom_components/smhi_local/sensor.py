@@ -11,6 +11,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.util import dt as dt_util
 
 try:
     from homeassistant.helpers.entity import EntityCategory
@@ -86,14 +87,19 @@ async def async_setup_entry(
         SmhiWarningSensor(coordinator, entry, name, desc)
         for desc in WARNING_SENSOR_TYPES
     )
-    entities.extend(
-        SmhiWaterSensor(coordinator, entry, name, desc)
-        for desc in WATER_SENSOR_TYPES
-    )
-    entities.extend(
-        SmhiIceSensor(coordinator, entry, name, desc)
-        for desc in ICE_SENSOR_TYPES
-    )
+    water_opts = coordinator._water_observation_options()
+    if water_opts.get("enabled"):
+        entities.extend(
+            SmhiWaterSensor(coordinator, entry, name, desc)
+            for desc in WATER_SENSOR_TYPES
+        )
+
+    ice_opts = coordinator._ice_observation_options()
+    if ice_opts.get("enabled"):
+        entities.extend(
+            SmhiIceSensor(coordinator, entry, name, desc)
+            for desc in ICE_SENSOR_TYPES
+        )
     entities.extend(
         SmhiStatusSensor(coordinator, entry, name, desc)
         for desc in DATA_STATUS_SENSOR_TYPES
@@ -205,12 +211,14 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         self._attr_device_info = _device_info(entry, device_name)
 
     @property
-    def native_value(self) -> float | int | str | None:
+    def native_value(self):
         """Return derived value."""
         bundle = self.coordinator.derived_bundle()
         val = bundle.get(self._key)
         if val is None:
             return None
+        if self._key in ("next_precip_time_iso", "next_bad_visibility_time_iso"):
+            return dt_util.parse_datetime(str(val))
         if self._key in ("thunder_risk_text", "next_precip_type", "next_bad_visibility", "next_precip_time", "next_snow_share"):
             return val
         if isinstance(val, float):
@@ -306,6 +314,7 @@ class SmhiMetaSensor(SmhiEntity, SensorEntity):
     """Forecast metadata (created time, grid point)."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
 
     def __init__(
         self,
@@ -389,7 +398,11 @@ class SmhiWarningSensor(SmhiEntity, SensorEntity):
         if self._key != "warnings_summary":
             return None
         bundle = self.coordinator.warnings_bundle()
-        return {"warnings": bundle.get("warnings_list") or []}
+        return {
+            "warnings": bundle.get("warnings_list") or [],
+            "warnings_total": bundle.get("warnings_total", bundle.get("warnings_count", 0)),
+            "warnings_truncated": bool(bundle.get("warnings_list_truncated")),
+        }
 
 
 class SmhiWaterSensor(SmhiEntity, SensorEntity):
@@ -422,15 +435,16 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
             return False
         return True
 
-    def _computed_value(self) -> float | int | str | None:
+    @property
+    def native_value(self) -> float | int | str | None:
         if not self._water_enabled():
-            return "Ej aktiverad"
+            return None
         bundle = self.coordinator.water_bundle()
         if not bundle:
-            return "Ingen data"
+            return None
         val = bundle.get(self._key)
         if val is None:
-            return "Ingen data"
+            return None
         if self._key == "water_station":
             return val
         try:
@@ -440,19 +454,14 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
             return val
 
     @property
-    def native_value(self) -> float | int | str | None:
-        return self._computed_value()
-
-    @property
     def device_class(self):
-        # HA forbids non-numeric state with device_class set
-        if isinstance(self._computed_value(), str):
+        if self._key == "water_station":
             return None
         return self._device_class
 
     @property
     def state_class(self):
-        if isinstance(self._computed_value(), str):
+        if self._key == "water_station":
             return None
         return (
             _STATE_CLASS_MAP.get(self._state_class_cfg)
@@ -462,9 +471,21 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if isinstance(self._computed_value(), str):
+        if self._key == "water_station":
             return None
         return self._unit
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        bundle = self.coordinator.water_bundle()
+        if not bundle:
+            return {"enabled": self._water_enabled()}
+        return {
+            "enabled": self._water_enabled(),
+            "station": bundle.get("water_station"),
+            "station_id": bundle.get("water_station_id"),
+            "source": bundle.get("water_source_label"),
+        }
 
 
 class SmhiIceSensor(SmhiEntity, SensorEntity):
@@ -491,15 +512,16 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
     def _ice_enabled(self) -> bool:
         return bool(self._entry.options.get(CONF_ENABLE_ICE, False))
 
-    def _computed_value(self) -> float | int | str | None:
+    @property
+    def native_value(self) -> float | int | str | None:
         if not self._ice_enabled():
-            return "Ej aktiverad"
+            return None
         bundle = self.coordinator.ice_bundle()
         if not bundle:
-            return "Ingen data"
+            return None
         val = bundle.get(self._key)
         if val is None:
-            return "Ingen data"
+            return None
         if self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return val
         try:
@@ -509,18 +531,14 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
             return val
 
     @property
-    def native_value(self) -> float | int | str | None:
-        return self._computed_value()
-
-    @property
     def device_class(self):
-        if isinstance(self._computed_value(), str):
+        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return self._device_class
 
     @property
     def state_class(self):
-        if isinstance(self._computed_value(), str):
+        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return (
             _STATE_CLASS_MAP.get(self._state_class_cfg)
@@ -530,9 +548,22 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if isinstance(self._computed_value(), str):
+        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return self._unit
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        bundle = self.coordinator.ice_bundle()
+        if not bundle:
+            return {"enabled": self._ice_enabled()}
+        return {
+            "enabled": self._ice_enabled(),
+            "station": bundle.get("ice_station"),
+            "station_id": bundle.get("ice_station_id"),
+            "status": bundle.get("ice_status"),
+            "observed_at": bundle.get("ice_observed_at"),
+        }
 
 
 class SmhiStatusSensor(CoordinatorEntity[SmhiLocalCoordinator], SensorEntity):

@@ -61,6 +61,8 @@ from .const import (
     STORAGE_VERSION,
     WARNING_AREA_ALL,
     WATER_SOURCE_AUTO,
+    WATER_SOURCE_HYDRO,
+    WATER_SOURCE_OCEAN,
     WATER_SOURCE_OFF,
 )
 from .derived import (
@@ -167,17 +169,37 @@ _compute_sunshine_hours_today = compute_sunshine_hours_today = _derived_compute_
 _LOGGER = logging.getLogger(__name__)
 
 
-def _is_night(dt: Any, hass: HomeAssistant | None) -> bool:
+def _is_night(
+    dt: Any,
+    hass: HomeAssistant | None,
+    *,
+    latitude: float | None = None,
+    longitude: float | None = None,
+) -> bool:
     """Night for *this forecast timestamp*.
 
     Wrapper kept in coordinator for monkeypatch/test compatibility.
     """
     try:
-        return _derived_is_night(dt, hass)
+        return _derived_is_night(dt, hass, latitude=latitude, longitude=longitude)
     except Exception as ex:  # noqa: BLE001
         _LOGGER.debug("SMHI Local: sun calculation unavailable (%s)", ex)
         hour = dt_util.as_local(dt).hour if dt is not None else dt_util.now().hour
         return hour < 6 or hour >= 21
+
+
+def _is_night_compat(
+    dt: Any,
+    hass: HomeAssistant | None,
+    *,
+    latitude: float | None = None,
+    longitude: float | None = None,
+) -> bool:
+    """Call monkeypatch-friendly _is_night with optional coordinates."""
+    try:
+        return _is_night(dt, hass, latitude=latitude, longitude=longitude)
+    except TypeError:
+        return _is_night(dt, hass)
 
 
 
@@ -186,6 +208,9 @@ def _sunshine_hours_today(
     hass: HomeAssistant | None,
     strang_hours: float | None = None,
     strang_last_hour_end: str | None = None,
+    *,
+    latitude: float | None = None,
+    longitude: float | None = None,
 ) -> dict[str, Any]:
     """Estimate today's sunshine hours.
 
@@ -196,7 +221,9 @@ def _sunshine_hours_today(
         hass,
         strang_hours=strang_hours,
         strang_last_hour_end=strang_last_hour_end,
-        is_night_func=_is_night,
+        is_night_func=lambda dt, h=hass: _is_night_compat(
+            dt, h, latitude=latitude, longitude=longitude
+        ),
     )
 
 class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -234,6 +261,10 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_fetch_error_log: dict[str, Any] = {}
         self._fetch_error_counts: dict[str, int] = {}
 
+        # Cache resolved station choices to avoid station-list lookups on every poll.
+        self._water_station_cache: dict[str, Any] = {}
+        self._ice_station_cache: dict[str, Any] = {}
+
     @property
     def source_data(self) -> dict[str, Any]:
         """Raw data (live or cached) used as input for all bundles."""
@@ -260,8 +291,29 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.exception("SMHI Local: could not load persistent cache")
             return
         state = _restore_cache_state(data)
-        if state["last_good"] is not None:
-            self._last_good = state["last_good"]
+        last_good = state.get("last_good")
+        if isinstance(last_good, dict):
+            try:
+                lat = float(last_good.get("latitude"))
+                lon = float(last_good.get("longitude"))
+            except (TypeError, ValueError):
+                lat = lon = None
+            if (
+                lat is not None
+                and lon is not None
+                and (
+                    round(lat, 4) != self._resolved_location()[0]
+                    or round(lon, 4) != self._resolved_location()[1]
+                )
+            ):
+                _LOGGER.info(
+                    "SMHI Local: ignoring cached forecast for different location (%s, %s)",
+                    lat,
+                    lon,
+                )
+                last_good = None
+        if last_good is not None:
+            self._last_good = last_good
             _LOGGER.info(
                 "SMHI Local: restored forecast cache (%s points, saved %s)",
                 len(self._last_good.get("timeSeries") or []),
@@ -281,8 +333,12 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if payload is None:
             return
         try:
-            await self._store.async_save(payload)
-            _LOGGER.debug("SMHI Local: persistent cache saved")
+            delay_save = getattr(self._store, "async_delay_save", None)
+            if callable(delay_save):
+                delay_save(lambda: payload, 60)
+            else:
+                await self._store.async_save(payload)
+            _LOGGER.debug("SMHI Local: persistent cache save scheduled")
         except Exception:  # noqa: BLE001
             _LOGGER.exception("SMHI Local: could not save persistent cache")
 
@@ -332,7 +388,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             now_ts=dt_util.now().timestamp(),
             last_cloud_base=self._last_cloud_base,
             last_cloud_top=self._last_cloud_top,
-            is_night_func=_is_night,
+            is_night_func=lambda dt, h=self.hass: _is_night_compat(
+                dt, h, latitude=self.latitude, longitude=self.longitude
+            ),
             condition_sv=CONDITION_SV,
             wind_direction_sv=_wind_direction_sv,
         )
@@ -353,7 +411,14 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass=self.hass,
             strang_hours=strang.get("strang_sunshine_today_hours"),
             strang_last_hour_end=strang.get("strang_last_hour_end"),
-            sunshine_hours_today_func=_sunshine_hours_today,
+            sunshine_hours_today_func=lambda series_, hass_, strang_hours=None, strang_last_hour_end=None: _sunshine_hours_today(
+                series_,
+                hass_,
+                strang_hours,
+                strang_last_hour_end,
+                latitude=self.latitude,
+                longitude=self.longitude,
+            ),
             now_ts=dt_util.now().timestamp(),
             bad_visibility_km=BAD_VISIBILITY_KM,
             format_local_time=_format_local_time,
@@ -554,7 +619,55 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         manual_id: str | None,
     ) -> dict[str, Any]:
         """Resolve nearest hydro/ocean station and latest readings."""
-        return await _api_fetch_water(self.session, lat, lon, source, manual_id)
+        cache_key = f"{round(lat,4)}:{round(lon,4)}:{source}:{manual_id or ''}"
+        cached = self._water_station_cache.get(cache_key) or {}
+        fetch_source = source
+        station_key = None
+        station_name = cached.get("water_station")
+        station_distance = cached.get("water_station_distance")
+
+        if manual_id:
+            station_key = manual_id
+        elif source == WATER_SOURCE_AUTO:
+            resolved_source = cached.get("source")
+            if resolved_source in (WATER_SOURCE_HYDRO, WATER_SOURCE_OCEAN) and cached.get("station_id"):
+                fetch_source = resolved_source
+                station_key = cached.get("station_id")
+        elif cached.get("station_id"):
+            station_key = cached.get("station_id")
+
+        result = await _api_fetch_water(
+            self.session,
+            lat,
+            lon,
+            fetch_source,
+            manual_id,
+            station_key=station_key,
+            station_name=station_name,
+            station_distance=station_distance,
+        )
+
+        if manual_id:
+            self._water_station_cache[cache_key] = {
+                "station_id": manual_id,
+                "water_station": result.get("water_station"),
+                "water_station_distance": result.get("water_station_distance"),
+                "source": fetch_source,
+            }
+        elif result.get("station_id"):
+            resolved_source = result.get("source") or fetch_source
+            resolved = {
+                "station_id": result.get("station_id"),
+                "water_station": result.get("water_station"),
+                "water_station_distance": result.get("water_station_distance"),
+                "source": resolved_source,
+            }
+            self._water_station_cache[cache_key] = resolved
+            if source != resolved_source:
+                self._water_station_cache[
+                    f"{round(lat,4)}:{round(lon,4)}:{resolved_source}:"
+                ] = resolved
+        return result
 
     def water_bundle(self) -> dict[str, Any]:
         """Latest water observation fields for sensors."""
@@ -568,7 +681,30 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, lat: float, lon: float, manual_id: str | None
     ) -> dict[str, Any]:
         """Ice thickness from hydroobs (param 7); seasonal archive data."""
-        return await _api_fetch_ice(self.session, lat, lon, manual_id)
+        cache_key = f"{round(lat,4)}:{round(lon,4)}:{manual_id or ''}"
+        cached = self._ice_station_cache.get(cache_key) or {}
+        result = await _api_fetch_ice(
+            self.session,
+            lat,
+            lon,
+            manual_id,
+            station_key=cached.get("station_id") if not manual_id else None,
+            station_name=cached.get("ice_station"),
+            station_distance=cached.get("ice_station_distance"),
+        )
+        if manual_id:
+            self._ice_station_cache[cache_key] = {
+                "station_id": manual_id,
+                "ice_station": result.get("ice_station"),
+                "ice_station_distance": result.get("ice_station_distance"),
+            }
+        elif result.get("station_id"):
+            self._ice_station_cache[cache_key] = {
+                "station_id": result.get("station_id"),
+                "ice_station": result.get("ice_station"),
+                "ice_station_distance": result.get("ice_station_distance"),
+            }
+        return result
 
     def ice_bundle(self) -> dict[str, Any]:
         return self._cached_bundle("ice", self._compute_ice)

@@ -87,3 +87,51 @@ def test_status_sensor_has_unique_id_and_name():
     assert sensor._attr_translation_key == "data_status"
     assert sensor._attr_has_entity_name is True
     assert SENSOR_TYPES  # sanity: existing sensors still defined
+
+
+def test_daily_forecast_uses_midday_representative_and_sums_precip():
+    from custom_components.smhi_local.weather import SmhiWeatherEntity
+
+    def mk(ts, temp, sym, precip, prob, wind, gust, bearing):
+        return {
+            "time": ts.isoformat(),
+            "data": {
+                "air_temperature": temp,
+                "symbol_code": sym,
+                "precipitation_amount_mean": precip,
+                "probability_of_precipitation": prob,
+                "wind_speed": wind,
+                "wind_speed_of_gust": gust,
+                "wind_from_direction": bearing,
+            },
+        }
+
+    # Use tomorrow local day so all points are in the future and not filtered out.
+    local_day = (dt.datetime.now().astimezone() + dt.timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    t0 = local_day.replace(hour=1).astimezone(UTC)
+    t1 = local_day.replace(hour=12).astimezone(UTC)
+    t2 = local_day.replace(hour=18).astimezone(UTC)
+    series = [
+        mk(t0, 1.0, 18, 0.2, 30, 2.0, 4.0, 10),
+        mk(t1, 5.0, 2, 0.1, 60, 3.0, 5.0, 90),
+        mk(t2, 4.0, 4, 0.3, 80, 6.0, 9.0, 180),
+    ]
+
+    entity = object.__new__(SmhiWeatherEntity)
+    entity.coordinator = Coord(series)
+    entity.hass = object()
+    daily = asyncio.run(entity.async_forecast_daily())
+    assert len(daily) == 1
+    d = daily[0]
+    assert d["native_templow"] == 1.0
+    assert d["native_temperature"] == 5.0
+    # precipitation summed across points (interval-aware: 1h + 6h + 6h)
+    assert d["native_precipitation"] == 2.6
+    # representative midday symbol 2 => sunny (day)
+    assert d["condition"] == "sunny"
+    assert d["precipitation_probability"] == 80
+    assert d["native_wind_speed"] == 6.0
+    assert d["wind_bearing"] == 90
+    assert d["native_wind_gust_speed"] == 9.0

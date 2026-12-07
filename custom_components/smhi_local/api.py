@@ -6,7 +6,7 @@ import math
 from datetime import timedelta
 from typing import Any
 
-from aiohttp import ClientError, ClientSession
+from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from .const import (
     HYDRO_BASE,
@@ -46,7 +46,7 @@ async def _obs_station_periods(
     """Return available period keys for a station."""
     st_url = f"{base}/parameter/{parameter}/station/{station_key}.json"
     try:
-        async with session.get(st_url, timeout=20) as resp:
+        async with session.get(st_url, timeout=ClientTimeout(total=20)) as resp:
             if resp.status != 200:
                 _LOGGER.debug("SMHI station periods %s: HTTP %s", st_url, resp.status)
                 return []
@@ -74,7 +74,7 @@ async def _obs_nearest_station(
     """
     url = f"{base}/parameter/{parameter}.json"
     try:
-        async with session.get(url, timeout=25) as resp:
+        async with session.get(url, timeout=ClientTimeout(total=25)) as resp:
             if resp.status != 200:
                 _LOGGER.warning("SMHI station list %s: HTTP %s", url, resp.status)
                 return None
@@ -169,7 +169,7 @@ async def _obs_latest_value(
     """Fetch latest numeric value (+ optional unix ms date) for station/parameter."""
     st_url = f"{base}/parameter/{parameter}/station/{station_key}.json"
     try:
-        async with session.get(st_url, timeout=20) as resp:
+        async with session.get(st_url, timeout=ClientTimeout(total=20)) as resp:
             if resp.status != 200:
                 _LOGGER.debug("SMHI observation %s: HTTP %s", st_url, resp.status)
                 return None, None
@@ -189,7 +189,7 @@ async def _obs_latest_value(
             f"/period/{period}/data.json"
         )
         try:
-            async with session.get(data_url, timeout=30) as resp:
+            async with session.get(data_url, timeout=ClientTimeout(total=30)) as resp:
                 if resp.status != 200:
                     _LOGGER.debug("SMHI observation data %s: HTTP %s", data_url, resp.status)
                     continue
@@ -238,7 +238,7 @@ async def async_fetch_strang_sunshine_today(
         f"?from={start_utc.strftime(fmt)}&to={end_utc.strftime(fmt)}&interval=hourly"
     )
     try:
-        async with session.get(url, timeout=20) as resp:
+        async with session.get(url, timeout=ClientTimeout(total=20)) as resp:
             if resp.status == 404:
                 return {
                     "strang_sunshine_today_hours": None,
@@ -319,6 +319,10 @@ async def async_fetch_water(
     lon: float,
     source: str,
     manual_id: str | None,
+    *,
+    station_key: str | None = None,
+    station_name: str | None = None,
+    station_distance: float | None = None,
 ) -> dict[str, Any]:
     """Resolve nearest hydro/ocean station and latest readings."""
     out: dict[str, Any] = {
@@ -331,12 +335,17 @@ async def async_fetch_water(
     }
 
     async def hydro_bundle() -> dict[str, Any]:
-        st = await _obs_nearest_station(
-            session, HYDRO_BASE, 3, lat, lon, manual_id, prefer_live=True
-        )
-        if not st:
-            return {}
-        key = str(st.get("key"))
+        st = None
+        key = manual_id or station_key
+        if not key:
+            st = await _obs_nearest_station(
+                session, HYDRO_BASE, 3, lat, lon, manual_id, prefer_live=True
+            )
+            if not st:
+                return {}
+            key = str(st.get("key"))
+        station_label = (st or {}).get("name") or station_name or key
+        station_dist = (st or {}).get("_distance_km", station_distance)
         # Prefer live; fall back to corrected-archive (many lake stations)
         level, level_date = await _obs_latest_value(
             session, HYDRO_BASE, 3, key, allow_archive=True
@@ -362,25 +371,30 @@ async def async_fetch_water(
             "water_level": level,
             "water_temperature": temp,
             "wave_height": None,
-            "water_station": st.get("name") or key,
-            "water_station_distance": st.get("_distance_km"),
+            "water_station": station_label,
+            "water_station_distance": station_dist,
             "source": WATER_SOURCE_HYDRO,
             "station_id": key,
             "water_level_date_ms": level_date,
         }
 
     async def ocean_bundle() -> dict[str, Any]:
-        st = await _obs_nearest_station(
-            session, OCEAN_BASE, 6, lat, lon, manual_id
-        )
-        if not st:
-            # fall back to sea temp station list
+        st = None
+        key = manual_id or station_key
+        if not key:
             st = await _obs_nearest_station(
-                session, OCEAN_BASE, 5, lat, lon, manual_id
+                session, OCEAN_BASE, 6, lat, lon, manual_id
             )
-        if not st:
-            return {}
-        key = str(st.get("key"))
+            if not st:
+                # fall back to sea temp station list
+                st = await _obs_nearest_station(
+                    session, OCEAN_BASE, 5, lat, lon, manual_id
+                )
+            if not st:
+                return {}
+            key = str(st.get("key"))
+        station_label = (st or {}).get("name") or station_name or key
+        station_dist = (st or {}).get("_distance_km", station_distance)
         level, _ = await _obs_latest_value(session, OCEAN_BASE, 6, key, allow_archive=True)
         temp, _ = await _obs_latest_value(session, OCEAN_BASE, 5, key, allow_archive=True)
         if temp is None:
@@ -404,8 +418,8 @@ async def async_fetch_water(
             "water_level": level,
             "water_temperature": temp,
             "wave_height": wave,
-            "water_station": st.get("name") or key,
-            "water_station_distance": st.get("_distance_km"),
+            "water_station": station_label,
+            "water_station_distance": station_dist,
             "source": WATER_SOURCE_OCEAN,
             "station_id": key,
         }
@@ -430,7 +444,14 @@ async def async_fetch_water(
 
 
 async def async_fetch_ice(
-    session: ClientSession, lat: float, lon: float, manual_id: str | None
+    session: ClientSession,
+    lat: float,
+    lon: float,
+    manual_id: str | None,
+    *,
+    station_key: str | None = None,
+    station_name: str | None = None,
+    station_distance: float | None = None,
 ) -> dict[str, Any]:
     """Ice thickness from hydroobs (param 7); seasonal archive data."""
     out: dict[str, Any] = {
@@ -441,17 +462,20 @@ async def async_fetch_ice(
         "ice_status": "Ingen isdata",
         "station_id": None,
     }
-    st = await _obs_nearest_station(
-        session, HYDRO_BASE, 7, lat, lon, manual_id
-    )
-    if not st:
-        return out
-    key = str(st.get("key"))
+    st = None
+    key = manual_id or station_key
+    if not key:
+        st = await _obs_nearest_station(
+            session, HYDRO_BASE, 7, lat, lon, manual_id
+        )
+        if not st:
+            return out
+        key = str(st.get("key"))
     thickness, date_ms = await _obs_latest_value(
         session, HYDRO_BASE, 7, key, allow_archive=True
     )
-    out["ice_station"] = st.get("name") or key
-    out["ice_station_distance"] = st.get("_distance_km")
+    out["ice_station"] = (st or {}).get("name") or station_name or key
+    out["ice_station_distance"] = (st or {}).get("_distance_km", station_distance)
     out["station_id"] = key
     out["ice_thickness"] = thickness
     if date_ms:
@@ -484,7 +508,7 @@ async def async_fetch_snow1g(
 ) -> dict[str, Any] | None:
     """Fetch SMHI snow1g forecast. Returns payload fragment or None on failure."""
     try:
-        async with session.get(url, timeout=20) as response:
+        async with session.get(url, timeout=ClientTimeout(total=20)) as response:
             if response.status != 200:
                 reason = str(getattr(response, "reason", "") or "").strip()
                 if report_error:
@@ -529,7 +553,7 @@ async def async_fetch_fire(
 ) -> dict[str, Any] | None:
     """Fetch SMHI fwif1g fire forecast. Returns payload fragment or None."""
     try:
-        async with session.get(url, timeout=20) as response:
+        async with session.get(url, timeout=ClientTimeout(total=20)) as response:
             if response.status != 200:
                 reason = str(getattr(response, "reason", "") or "").strip()
                 if report_error:
@@ -589,7 +613,7 @@ async def async_fetch_warnings(
 ) -> list[dict[str, Any]] | None:
     """Fetch SMHI IBWW warnings. Returns list or None on failure."""
     try:
-        async with session.get(url, timeout=20) as response:
+        async with session.get(url, timeout=ClientTimeout(total=20)) as response:
             if response.status != 200:
                 reason = str(getattr(response, "reason", "") or "").strip()
                 if report_error:
@@ -637,58 +661,71 @@ async def async_collect_layers(
     in the fetch_* helpers. Coordinator passes bound wrappers so monkeypatching
     coordinator methods still affects behavior.
     """
-    snow_ok = False
-    fire_ok = False
-    warn_ok = False
+    import asyncio
+
     result = empty_fetch_result(lat=lat, lon=lon, fetched_at=fetched_at)
 
-    snow = await fetch_snow1g(url)
-    if snow:
-        result.update(snow)
-        snow_ok = True
-
-    fire = await fetch_fire(fire_url)
-    if fire:
-        result["fire"] = fire
-        fire_ok = True
-
-    warnings = await fetch_warnings(warnings_url)
-    if warnings is not None:
-        result["warnings"] = warnings
-        warn_ok = True
-
-    # --- Water observations (optional hydroobs / ocobs) ---
-    result["water"] = None
-    water_ok = False
-    if enable_water and water_source != water_source_off:
+    async def _water_task() -> dict[str, Any] | None:
+        if not enable_water or water_source == water_source_off:
+            return None
         try:
-            water = await fetch_water(lat, lon, water_source, water_station_id)
-            result["water"] = water
-            water_ok = bool(water) and any(
-                water.get(key) is not None
-                for key in ("water_level", "water_temperature", "wave_height")
-            )
+            return await fetch_water(lat, lon, water_source, water_station_id)
         except (ClientError, TimeoutError) as ex:
             report_error("water", f"{type(ex).__name__}: {ex}")
         except Exception:  # noqa: BLE001
             logger.exception("SMHI water observations failed")
+        return None
 
-    # --- Ice observations (hydroobs param 7, seasonal) ---
-    result["ice"] = None
-    ice_ok = False
-    if enable_ice:
+    async def _ice_task() -> dict[str, Any] | None:
+        if not enable_ice:
+            return None
         try:
-            ice = await fetch_ice(lat, lon, ice_station_id)
-            result["ice"] = ice
-            ice_ok = bool(ice) and ice.get("ice_thickness") is not None
+            return await fetch_ice(lat, lon, ice_station_id)
         except (ClientError, TimeoutError) as ex:
             report_error("ice", f"{type(ex).__name__}: {ex}")
         except Exception:  # noqa: BLE001
             logger.exception("SMHI ice observations failed")
+        return None
+
+    snow_task = asyncio.create_task(fetch_snow1g(url))
+    fire_task = asyncio.create_task(fetch_fire(fire_url))
+    warnings_task = asyncio.create_task(fetch_warnings(warnings_url))
+    strang_task = asyncio.create_task(fetch_strang(lat, lon))
+    water_task = asyncio.create_task(_water_task())
+    ice_task = asyncio.create_task(_ice_task())
+
+    snow, fire, warnings, strang, water, ice = await asyncio.gather(
+        snow_task, fire_task, warnings_task, strang_task, water_task, ice_task
+    )
+
+    snow_ok = False
+    fire_ok = False
+    warn_ok = False
+
+    if snow:
+        result.update(snow)
+        snow_ok = True
+
+    if fire:
+        result["fire"] = fire
+        fire_ok = True
+
+    if warnings is not None:
+        result["warnings"] = warnings
+        warn_ok = True
+
+    result["water"] = water
+    water_ok = bool(water) and any(
+        water.get(key) is not None
+        for key in ("water_level", "water_temperature", "wave_height")
+    )
+
+    result["ice"] = ice
+    ice_ok = bool(ice) and ice.get("ice_thickness") is not None
 
     # --- STRÅNG sunshine duration (analysis, optional/best-effort) ---
     # Best-effort only: do not preserve yesterday's value on failure.
-    result["strang"] = await fetch_strang(lat, lon)
+    result["strang"] = strang
 
     result["_layer_ok"] = {
         "snow": snow_ok,

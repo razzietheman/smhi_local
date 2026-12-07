@@ -398,6 +398,14 @@ DERIVED_SENSOR_TYPES: tuple[dict, ...] = (
         "icon": "mdi:clock-outline",
     },
     {
+        "key": "next_precip_time_iso",
+        "name": "Nästa nederbörd tidpunkt",
+        "unit": None,
+        "device_class": "timestamp",
+        "state_class": None,
+        "icon": "mdi:clock-outline",
+    },
+    {
         "key": "precip_next_12h",
         "name": "Nederbörd kommande 12h",
         "unit": "mm",
@@ -428,6 +436,14 @@ DERIVED_SENSOR_TYPES: tuple[dict, ...] = (
         "device_class": None,
         "state_class": None,
         "icon": "mdi:eye-off",
+    },
+    {
+        "key": "next_bad_visibility_time_iso",
+        "name": "Nästa dåliga sikt tidpunkt",
+        "unit": None,
+        "device_class": "timestamp",
+        "state_class": None,
+        "icon": "mdi:eye-clock-outline",
     },
     {
         "key": "next_snow_share",

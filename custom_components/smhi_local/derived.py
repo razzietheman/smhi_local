@@ -191,28 +191,48 @@ def _precip_event_value(data: dict[str, Any]) -> float | None:
 
 
 def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
-    """Start–stop range for next precip event (template Nästa Nederbördstid)."""
-    start_iso = None
-    stop_iso = None
-    raining = False
-    done = False
+    """Start–stop range for ongoing or next precip event."""
+    points: list[tuple[float, str, bool]] = []
     for e in series:
-        if not e or done:
+        if not e:
             continue
         dt = dt_util.parse_datetime(e.get("time", ""))
         if dt is None:
             continue
-        ts = dt.timestamp()
-        if ts < now_ts:
+        points.append((dt.timestamp(), e["time"], _precip_event_value(e.get("data") or {}) is not None))
+    if not points:
+        return "Ingen nederbörd"
+
+    # Include an ongoing event that started before "now".
+    start_idx = None
+    for i, (ts, _iso, wet) in enumerate(points):
+        if ts >= now_ts:
+            start_idx = i
+            if wet:
+                j = i - 1
+                while j >= 0 and points[j][2]:
+                    start_idx = j
+                    j -= 1
+            break
+    if start_idx is None:
+        return "Ingen nederbörd"
+
+    start_iso = None
+    stop_iso = None
+    raining = False
+    for ts, iso, wet in points[start_idx:]:
+        if ts < now_ts - 3600 and not wet:
             continue
-        wet = _precip_event_value(e.get("data") or {}) is not None
         if wet and not raining:
-            start_iso = e["time"]
+            start_iso = iso
+            stop_iso = iso
             raining = True
+            continue
         if raining and wet:
-            stop_iso = e["time"]
+            stop_iso = iso
+            continue
         if raining and not wet:
-            done = True
+            break
 
     if start_iso is None:
         return "Ingen nederbörd"
@@ -628,10 +648,14 @@ def _compute_warnings(data: dict[str, Any], *, lat: float, lon: float, area_opt:
     extra = f" · +{count - 3} till" if count > 3 else ""
     summary = f"{count} aktiva · " + " · ".join(bits) + extra
 
+    max_items = 20
+    trimmed = len(items) > max_items
     return {
         "warnings_count": count,
         "warnings_summary": summary,
-        "warnings_list": items,
+        "warnings_list": items[:max_items],
+        "warnings_list_truncated": trimmed,
+        "warnings_total": count,
         "filter_area": area_opt or "geometry",
         "filter_mode": mode,
     }
@@ -718,22 +742,38 @@ def compute_derived(
     precip_sum = 0.0
     max_tstm = 0.0
     max_tstm_time: str | None = None
+    thunder_symbol_seen = False
 
+    points: list[tuple[Any, dict[str, Any], float]] = []
     for e in series:
         if not e or "time" not in e or "data" not in e:
             continue
         dt = dt_util.parse_datetime(e["time"])
         if dt is None:
             continue
-        ts = dt.timestamp()
+        points.append((dt, e, dt.timestamp()))
+
+    for idx, (dt, e, ts) in enumerate(points):
         d = e["data"]
 
         # 12h precip sum – same window as template: now .. now+12h
         if now_ts <= ts <= horizon_12h:
-            try:
-                precip_sum += float(d.get("precipitation_amount_mean") or 0)
-            except (TypeError, ValueError):
-                pass
+            amount = _precip_event_value(d)
+            if amount is not None:
+                next_ts = points[idx + 1][2] if idx + 1 < len(points) else None
+                prev_ts = points[idx - 1][2] if idx - 1 >= 0 else None
+                interval_hours = 1.0
+                if next_ts is not None:
+                    delta_h = (next_ts - ts) / 3600
+                    if 0 < delta_h <= 6:
+                        interval_hours = delta_h
+                elif prev_ts is not None:
+                    delta_h = (ts - prev_ts) / 3600
+                    if 0 < delta_h <= 6:
+                        interval_hours = delta_h
+                remaining_hours = max(0.0, (horizon_12h - ts) / 3600)
+                precip_sum += amount * min(interval_hours, remaining_hours)
+
             try:
                 tstm = float(d.get("thunderstorm_probability") or 0)
                 if tstm > max_tstm:
@@ -741,22 +781,32 @@ def compute_derived(
                     max_tstm_time = e["time"]
             except (TypeError, ValueError):
                 pass
-            # symbol 11/21 also counts as thunder signal
+            # symbol 11/21 indicates thunder but does not invent a percentage.
             sym = int(d.get("symbol_code") or 0)
-            if sym in (11, 21) and max_tstm < 80.0:
-                max_tstm = max(max_tstm, 80.0)
-                max_tstm_time = e["time"]
+            if sym in (11, 21):
+                thunder_symbol_seen = True
+                if max_tstm_time is None:
+                    max_tstm_time = e["time"]
 
-        # Next real precipitation – see _precip_event_value() for why the
-        # ensemble mean alone is not enough.
-        if not found_precip and ts >= now_ts:
+        # Next real precipitation – include ongoing event.
+        if not found_precip:
             amount = _precip_event_value(d)
             if amount is not None:
-                found_precip = True
-                result["next_precip_type"] = _precip_type_label(d)
-                result["next_precip_amount"] = round(amount, 2)
-                result["next_precip_time_iso"] = e["time"]
-                result["next_snow_share"] = _snow_share_text(d)
+                if ts >= now_ts:
+                    found_precip = True
+                else:
+                    # Ongoing: previous point was wet and this point is the nearest/just-before-now wet point.
+                    prev_ts = points[idx - 1][2] if idx - 1 >= 0 else None
+                    next_ts = points[idx + 1][2] if idx + 1 < len(points) else None
+                    if now_ts - 3600 <= ts < now_ts and (next_ts is None or next_ts >= now_ts):
+                        found_precip = True
+                    elif prev_ts is not None and now_ts - 3600 <= prev_ts < now_ts:
+                        found_precip = True
+                if found_precip:
+                    result["next_precip_type"] = _precip_type_label(d)
+                    result["next_precip_amount"] = round(amount, 2)
+                    result["next_precip_time_iso"] = e["time"]
+                    result["next_snow_share"] = _snow_share_text(d)
 
         # Next moderate/bad visibility within 48h (template: vis < 10)
         if not found_bad_vis and now_ts <= ts <= horizon_48h:
@@ -776,7 +826,11 @@ def compute_derived(
     risk_pct = int(round(max_tstm))
     result["thunder_risk_12h"] = risk_pct
     if risk_pct == 0:
-        result["thunder_risk_text"] = "Ingen åskrisk"
+        if thunder_symbol_seen:
+            when = relative_when_sv(max_tstm_time)
+            result["thunder_risk_text"] = f"Åska möjlig {when}".strip()
+        else:
+            result["thunder_risk_text"] = "Ingen åskrisk"
     else:
         when = relative_when_sv(max_tstm_time)
         if risk_pct < 25:
@@ -791,22 +845,41 @@ def compute_derived(
     return result
 
 
-def is_night(dt: Any, hass: Any) -> bool:
-    """Night for *this forecast timestamp* (not the current sun state).
+def is_night(
+    dt: Any,
+    hass: Any,
+    *,
+    latitude: float | None = None,
+    longitude: float | None = None,
+) -> bool:
+    """Night for *this forecast timestamp*.
 
-    HA's ``is_up`` helper uses astral for the given point in time, so hourly
-    and daily forecasts get correct clear-night/sunny conditions.
+    When coordinates are provided, use astral for the entry location instead of
+    Home Assistant's home location.
     """
     if dt is None:
         hour = dt_util.now().hour
         return hour < 6 or hour >= 21
+
+    when = dt_util.as_utc(dt)
+
+    if latitude is not None and longitude is not None:
+        try:
+            from astral import LocationInfo
+            from astral.sun import elevation
+
+            loc = LocationInfo(latitude=float(latitude), longitude=float(longitude))
+            return elevation(loc.observer, when) <= 0
+        except Exception:  # noqa: BLE001
+            pass
+
     try:
         from homeassistant.helpers.sun import is_up  # HA core dependency
 
-        return not is_up(hass, dt_util.as_utc(dt))
+        return not is_up(hass, when)
     except Exception:  # noqa: BLE001
-        # Keep quiet here; coordinator wrapper can log if desired.
         pass
+
     hour = dt_util.as_local(dt).hour
     return hour < 6 or hour >= 21
 

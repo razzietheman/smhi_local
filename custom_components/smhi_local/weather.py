@@ -43,7 +43,7 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
 
     _attr_has_entity_name = True
     _attr_name = None  # device name only → weather.smhi / weather.smhi_skovde via title
-    _attr_attribution = "SMHI Open Data Powered by Rasmus"
+    _attr_attribution = "Data from SMHI Open Data (CC BY 4.0). Powered by Rasmus"
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_native_pressure_unit = UnitOfPressure.HPA
     _attr_native_wind_speed_unit = UnitOfSpeed.METERS_PER_SECOND
@@ -70,6 +70,13 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://opendata.smhi.se",
         )
+
+    def _handle_coordinator_update(self) -> None:
+        """Push updated forecasts to weather subscribers."""
+        update_listeners = getattr(self, "async_update_listeners", None)
+        if callable(update_listeners):
+            update_listeners(("daily", "hourly"))
+        super()._handle_coordinator_update()
 
     def _bundle(self) -> dict[str, Any]:
         return self.coordinator.current_bundle()
@@ -149,7 +156,12 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
 
             d = e["data"]
             symbol = int(d.get("symbol_code") or 6)
-            night = _is_night(dt, self.hass)
+            night = _is_night(
+                dt,
+                self.hass,
+                latitude=getattr(self.coordinator, "latitude", None),
+                longitude=getattr(self.coordinator, "longitude", None),
+            )
             cond = _symbol_to_condition(symbol, night)
 
             out.append(
@@ -176,41 +188,80 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
             return None
 
         now_ts = dt_util.now().timestamp()
-        days: dict[str, dict[str, Any]] = {}
+        # Pre-parse valid points so we can estimate interval length.
+        points: list[tuple[Any, dict[str, Any]]] = []
         for e in series:
             if not e or "time" not in e or "data" not in e:
                 continue
             dt = dt_util.parse_datetime(e["time"])
             if dt is None or dt.timestamp() < now_ts - 1800:
                 continue
+            points.append((dt, e))
+
+        days: dict[str, dict[str, Any]] = {}
+        for idx, (dt, e) in enumerate(points):
             local = dt_util.as_local(dt)
             key = local.date().isoformat()
-            temp = _f(e["data"].get("air_temperature"))
+            payload = e["data"]
+            temp = _f(payload.get("air_temperature"))
             if temp is None:
                 continue
-            if key not in days:
+
+            precip_rate = _f(payload.get("precipitation_amount_mean")) or 0.0
+            # SMHI gives precipitation as mm for the period; interval can be > 1h.
+            next_dt = points[idx + 1][0] if idx + 1 < len(points) else None
+            prev_dt = points[idx - 1][0] if idx - 1 >= 0 else None
+            interval_hours = 1.0
+            if next_dt is not None:
+                delta_h = (next_dt.timestamp() - dt.timestamp()) / 3600
+                if 0 < delta_h <= 6:
+                    interval_hours = delta_h
+            elif prev_dt is not None:
+                delta_h = (dt.timestamp() - prev_dt.timestamp()) / 3600
+                if 0 < delta_h <= 6:
+                    interval_hours = delta_h
+            precip = precip_rate * interval_hours
+            prob = _i(payload.get("probability_of_precipitation")) or 0
+            wind = _f(payload.get("wind_speed"))
+            gust = _f(payload.get("wind_speed_of_gust"))
+            symbol = int(payload.get("symbol_code") or 6)
+            hour = local.hour
+            # Prefer a daytime point near midday for icon/wind/bearing.
+            score = (1 if 6 <= hour <= 18 else 0, -abs(12 - hour))
+            day = days.get(key)
+            if day is None:
                 days[key] = {
                     "min": temp,
                     "max": temp,
-                    "sym": e["data"].get("symbol_code") or 6,
+                    "sym": symbol,
                     "time": e["time"],
-                    "precip": _f(e["data"].get("precipitation_amount_mean")) or 0.0,
-                    "prob": _i(e["data"].get("probability_of_precipitation")) or 0,
-                    "wind": _f(e["data"].get("wind_speed")),
-                    "bearing": _f(e["data"].get("wind_from_direction")),
+                    "precip": precip,
+                    "prob": prob,
+                    "wind": wind,
+                    "gust": gust,
+                    "bearing": _f(payload.get("wind_from_direction")),
+                    "score": score,
                 }
-            else:
-                d = days[key]
-                d["min"] = min(d["min"], temp)
-                d["max"] = max(d["max"], temp)
-                # accumulate precip roughly
-                p = _f(e["data"].get("precipitation_amount_mean")) or 0.0
-                d["precip"] = (d["precip"] or 0) + p
+                continue
+
+            day["min"] = min(day["min"], temp)
+            day["max"] = max(day["max"], temp)
+            day["precip"] = (day.get("precip") or 0.0) + precip
+            day["prob"] = max(day.get("prob") or 0, prob)
+            if (wind or 0.0) >= (day.get("wind") or 0.0):
+                day["wind"] = wind
+            if (gust or 0.0) >= (day.get("gust") or 0.0):
+                day["gust"] = gust
+            if score >= day["score"]:
+                day["score"] = score
+                day["sym"] = symbol
+                day["time"] = e["time"]
+                day["bearing"] = _f(payload.get("wind_from_direction"))
 
         out: list[Forecast] = []
         for key in sorted(days.keys()):
             d = days[key]
-            symbol = int(d["sym"] or 6)
+            symbol = int(d.get("sym") or 6)
             # daily: prefer day-style condition (not night)
             cond = _symbol_to_condition(symbol, night=False)
             out.append(
@@ -219,10 +270,11 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
                     condition=cond,
                     native_temperature=d["max"],
                     native_templow=d["min"],
-                    native_precipitation=round(d["precip"], 1) if d["precip"] else 0.0,
-                    precipitation_probability=d["prob"],
-                    native_wind_speed=d["wind"],
-                    wind_bearing=d["bearing"],
+                    native_precipitation=round(d.get("precip", 0.0), 1) if d.get("precip") else 0.0,
+                    precipitation_probability=d.get("prob"),
+                    native_wind_speed=d.get("wind"),
+                    wind_bearing=d.get("bearing"),
+                    native_wind_gust_speed=d.get("gust"),
                 )
             )
         return out

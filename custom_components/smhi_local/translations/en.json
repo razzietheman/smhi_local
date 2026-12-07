@@ -246,6 +246,12 @@
       },
       "current": {
         "name": "Current"
+      },
+      "next_precip_time_iso": {
+        "name": "Next precipitation time"
+      },
+      "next_bad_visibility_time_iso": {
+        "name": "Next poor visibility time"
       }
     }
   }

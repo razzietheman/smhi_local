@@ -246,6 +246,12 @@
       },
       "current": {
         "name": "Aktuellt"
+      },
+      "next_precip_time_iso": {
+        "name": "Nästa nederbörd tidpunkt"
+      },
+      "next_bad_visibility_time_iso": {
+        "name": "Nästa dåliga sikt tidpunkt"
       }
     }
   }

@@ -92,10 +92,19 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             lat = user_input[CONF_LATITUDE]
             lon = user_input[CONF_LONGITUDE]
             name = user_input.get(CONF_NAME) or current.get(CONF_NAME) or DEFAULT_NAME
-            await self.async_set_unique_id(f"smhi_{round(lat, 3)}_{round(lon, 3)}")
-            self._abort_if_unique_id_mismatch()
+            new_unique_id = f"smhi_{round(lat, 3)}_{round(lon, 3)}"
+
+            # Allow changing coordinates during reconfigure, but block duplicates.
+            for existing in self._async_current_entries():
+                if (
+                    existing.entry_id != entry.entry_id
+                    and existing.unique_id == new_unique_id
+                ):
+                    return self.async_abort(reason="already_configured")
+
             return self.async_update_reload_and_abort(
                 entry,
+                unique_id=new_unique_id,
                 data_updates={
                     CONF_NAME: name,
                     CONF_LATITUDE: lat,

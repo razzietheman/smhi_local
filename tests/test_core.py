@@ -182,6 +182,29 @@ def test_precip_event_value_requires_real_rain_not_only_ensemble_mean():
     assert coord_module._precip_event_value(deterministic) == 0.3
 
 
+def test_precip_period_text_includes_ongoing_rain():
+    from custom_components.smhi_local.derived import _precip_period_text
+
+    now_ts = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC).timestamp()
+    series = [
+        {
+            "time": "2026-06-20T11:00:00+00:00",
+            "data": {"precipitation_amount_mean": 0.5, "probability_of_precipitation": 80, "symbol_code": 18, "precipitation_category": 3},
+        },
+        {
+            "time": "2026-06-20T12:00:00+00:00",
+            "data": {"precipitation_amount_mean": 0.4, "probability_of_precipitation": 80, "symbol_code": 18, "precipitation_category": 3},
+        },
+        {
+            "time": "2026-06-20T13:00:00+00:00",
+            "data": {"precipitation_amount_mean": 0.0, "probability_of_precipitation": 0, "symbol_code": 2, "precipitation_category": 0},
+        },
+    ]
+    text = _precip_period_text(series, now_ts)
+    assert "11:00" in text or "13:00" in text or "12:00" in text
+    assert text != "Ingen nederbörd"
+
+
 def test_precip_period_text_ignores_low_probability_drizzle():
     now_ts = dt.datetime.now(UTC).timestamp()
     low_probability = {
@@ -238,8 +261,10 @@ def test_sunshine_factor_blocks_thick_clouds_and_precip():
 def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
     from homeassistant.util import dt as dt_util
 
-    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # summer, local depends on tz stub
+    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # 14:00 local in fixed tz
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     # Force _is_night to a simple deterministic rule for the test.
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
 
@@ -268,8 +293,10 @@ def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
 def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeypatch):
     from homeassistant.util import dt as dt_util
 
+    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
 
     series = []
@@ -302,11 +329,95 @@ def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeyp
     assert result["sunshine_strang_last_hour"] == "2026-06-20T12:00:00+00:00"
 
 
+def test_precip_next_12h_is_interval_aware():
+    from custom_components.smhi_local.derived import compute_derived
+
+    now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    # 2 mm/h at 12:00 covers 12:00-18:00 (6h), 1 mm/h at 18:00 covers remaining 6h in window.
+    series = [
+        {
+            "time": "2026-06-20T12:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 2.0,
+                "probability_of_precipitation": 80,
+                "symbol_code": 18,
+                "precipitation_category": 3,
+                "thunderstorm_probability": 0,
+            },
+        },
+        {
+            "time": "2026-06-20T18:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 1.0,
+                "probability_of_precipitation": 80,
+                "symbol_code": 18,
+                "precipitation_category": 3,
+                "thunderstorm_probability": 0,
+            },
+        },
+        {
+            "time": "2026-06-21T00:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 5.0,
+                "probability_of_precipitation": 80,
+                "symbol_code": 18,
+                "precipitation_category": 3,
+                "thunderstorm_probability": 0,
+            },
+        },
+    ]
+    result = compute_derived(
+        series,
+        hass=object(),
+        strang_hours=None,
+        strang_last_hour_end=None,
+        sunshine_hours_today_func=lambda *a, **k: {},
+        now_ts=now.timestamp(),
+        bad_visibility_km=10.0,
+        format_local_time=lambda t: t,
+        visibility_text=lambda *_: "ok",
+        relative_when_sv=lambda *_: "",
+    )
+    assert result["precip_next_12h"] == 18.0
+
+
+def test_thunder_symbol_does_not_force_percent():
+    from custom_components.smhi_local.derived import compute_derived
+
+    now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    series = [
+        {
+            "time": "2026-06-20T14:00:00+00:00",
+            "data": {
+                "symbol_code": 11,
+                "thunderstorm_probability": 0,
+                "precipitation_amount_mean": 0.0,
+            },
+        }
+    ]
+    result = compute_derived(
+        series,
+        hass=object(),
+        strang_hours=None,
+        strang_last_hour_end=None,
+        sunshine_hours_today_func=lambda *a, **k: {},
+        now_ts=now.timestamp(),
+        bad_visibility_km=10.0,
+        format_local_time=lambda t: t,
+        visibility_text=lambda *_: "ok",
+        relative_when_sv=lambda *_: "i eftermiddag",
+    )
+    assert result["thunder_risk_12h"] == 0
+    assert result["thunder_risk_text"] == "Åska möjlig i eftermiddag"
+
+
 def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):
     from homeassistant.util import dt as dt_util
 
+    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
 
     series = []
