@@ -1,6 +1,9 @@
 {
   "domain": "smhi_local",
   "name": "SMHI Local",
+  "categories": [
+    "weather"
+  ],
   "codeowners": [
     "@razzietheman"
   ],
