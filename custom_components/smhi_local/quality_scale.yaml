@@ -56,8 +56,8 @@ rules:
     status: exempt
     comment: No authentication.
   test-coverage:
-    status: todo
-    comment: Coverage percentage not measured in this environment.
+    status: done
+    comment: Pytest coverage is enforced in CI (pytest-cov, term-missing report, minimum threshold).
 
   # Gold (partial)
   devices: done
@@ -109,4 +109,4 @@ rules:
   inject-websession: done
   strict-typing:
     status: todo
-    comment: Not fully strict-typed.
+    comment: Stepwise typing in progress (mypy config added; not fully strict yet).

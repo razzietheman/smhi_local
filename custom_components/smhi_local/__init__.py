@@ -27,7 +27,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmhiConfigEntry) -> bool
 
     try:
         await coordinator.async_config_entry_first_refresh()
-    except Exception as ex:
+    except Exception as ex:  # noqa: BLE001 - HA setup boundary
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="first_refresh_failed",

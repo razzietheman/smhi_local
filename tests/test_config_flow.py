@@ -24,12 +24,22 @@ class Entry:
         self.entry_id = entry_id
 
 
+class _FlowManager:
+    def async_progress_by_handler(self, handler, include_uninitialized=False, match_context=None):
+        return []
+
+
 class ConfigEntries:
     def __init__(self, entry):
         self.entry = entry
+        self.flow = _FlowManager()
 
     def async_get_entry(self, entry_id):
         return self.entry if entry_id == "entry-1" else None
+
+    def async_update_entry(self, entry_obj, **kwargs):
+        for key, value in kwargs.items():
+            setattr(entry_obj, key, value)
 
 
 class Hass:
@@ -57,6 +67,18 @@ def test_user_step_creates_entry_with_sensible_defaults():
     assert flow.unique_id == "smhi_58.391_13.845"
 
 
+def _set_config_entry(flow, entry):
+    """Set config_entry compatibly across HA versions.
+
+    Newer HA deprecates/blocks explicit assignment of config_entry.
+    """
+    try:
+        flow.config_entry = entry
+    except (AttributeError, RuntimeError):
+        # Newer HA stores it internally; fall back to private attribute.
+        flow._config_entry = entry
+
+
 def test_options_flow_reads_entry_on_new_and_old_home_assistant():
     entry = Entry(
         {
@@ -69,7 +91,7 @@ def test_options_flow_reads_entry_on_new_and_old_home_assistant():
 
     # HA 2024.11+: OptionsFlow exposes config_entry directly.
     new = object.__new__(SmhiLocalOptionsFlow)
-    new.config_entry = entry
+    _set_config_entry(new, entry)
     assert new._current_options()[CONF_UPDATE_INTERVAL] == 900
 
     # HA 2024.8–2024.10: fall back to the flow handler (= config entry id).
@@ -92,7 +114,7 @@ def test_options_flow_reads_entry_on_new_and_old_home_assistant():
 def test_options_flow_submits_user_input():
     entry = Entry({CONF_UPDATE_INTERVAL: 300})
     flow = object.__new__(SmhiLocalOptionsFlow)
-    flow.config_entry = entry
+    _set_config_entry(flow, entry)
 
     result = asyncio.run(
         flow.async_step_init(

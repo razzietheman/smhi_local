@@ -18,8 +18,8 @@ jobs:
           pip install -r requirements_test.txt
       - name: Ruff
         run: ruff check .
-      - name: Pytest
-        run: python -m pytest -q
+      - name: Pytest (coverage)
+        run: python -m pytest -q --cov=custom_components/smhi_local --cov-report=term-missing --cov-fail-under=60
 
   hassfest:
     runs-on: ubuntu-latest
@@ -27,7 +27,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
-  hacs:
+  hacs_validation:
+    name: HACS validation (Marketplace)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

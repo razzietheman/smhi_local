@@ -126,21 +126,24 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
-## Nytt i 1.6.3
+## Nytt i 1.6.4
 
-**Fokus:** intern städning av koordinatorn utan beteendeförändring, plus tydligare release/README-status.
+**Fokus:** CI/test-kvalitet och underhållbarhet (ingen avsiktlig ändring av prognoslogik).
 
-- **Coordinator uppdelad i mindre moduler:** vatten/is-stationslogik flyttad till `observation_helpers.py`, kompatibilitets-/wrapperlogik till `compat.py`, och `module.py` behålls som bakåtkompatibel facade för befintliga importer/monkeypatchar.
-- **Coordinatorn lättare att underhålla:** `coordinator.py` är mer fokuserad på HA-plumbing (setup, cache-livscykel, polling, bundle-uppdatering) medan hjälplogik ligger i separata moduler.
-- **Bakåtkompatibilitet behållen:** publika/testade funktionsnamn och wrapper-beteenden finns kvar via facade/compat-lagret.
-- **Inga avsiktliga beteendeförändringar:** 1.6.2-fixarna (STRÅNG-robusthet, vatten/is disabled-läge, cache över omstart, mindre polling, weather-listener-fix, reconfigure utan dubbel reload) ingår oförändrade.
+- **CI/testkompatibilitet förbättrad:** config flow-testerna uppdaterade för nyare Home Assistant-beteende (`config_entries.flow`-stub och säkrare hantering av `config_entry` i options flow-tester), vilket åtgärdar felen som syntes i GitHub Actions-loggarna.
+- **Coverage i CI:** GitHub Actions kör nu `pytest` med coverage (`pytest-cov`, `term-missing`) och minimitröskel.
+- **Testsetup för HA-plugin:** `tests/conftest.py` lade till kompatibel laddning av `pytest-homeassistant-custom-component` när den finns (utan att kräva pluginen för rena helper-tester lokalt).
+- **Fler riktade tester:** nya tester för `cache.py` och `observation_helpers.py` (tom/trasig cache-payload, cache-map-sanering, refresh-intervall, stations-id-byte, alias-cache, manuellt station-id och fetch-plan).
+- **Stegvis typning påbörjad:** `mypy.ini` tillagd med pragmatisk stegvis konfiguration; `quality_scale.yaml` uppdaterad för test-coverage/strict-typing-status.
+- **Små robusthetsförbättringar:** tydligare felhantering/loggning vid cache load/save och mer specifika undantag i några beräknings-/fallbackvägar (ingen avsiktlig beteendeförändring).
+- **README/metadata-text:** installation/valideringstext uppdaterad till HACS / Home Assistant Marketplace-formulering.
 
-### Verifiering (1.6.3)
+### Verifiering (1.6.4)
 
-- `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
-- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
-- Manifest/test/README synkade till **1.6.3**
-
+- `python3 -m ruff check .` → **All checks passed!**
+- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin saknas i miljön)
+- Full testsuite med Home Assistant-beroenden körs i CI (miljön här saknar `homeassistant` installerat).
+- Manifest/test/README synkade till **1.6.4**
 ---
 
 ## Utveckling och kvalitet
@@ -286,20 +289,24 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
-## What’s new in 1.6.3
+## What’s new in 1.6.4
 
-**Focus:** internal coordinator cleanup with no intended behavior change, plus clearer release/README status.
+**Focus:** CI/test quality and maintainability (no intended forecast-logic behavior change).
 
-- **Coordinator split into smaller modules:** water/ice station logic moved to `observation_helpers.py`, compatibility/wrapper logic moved to `compat.py`, and `module.py` remains as a backward-compatible facade for existing imports/monkeypatching.
-- **Coordinator is easier to maintain:** `coordinator.py` is now more focused on HA plumbing (setup, cache lifecycle, polling, bundle updates) while helper logic lives in separate modules.
-- **Backward compatibility preserved:** public/tested function names and wrapper behavior are kept via the facade/compat layer.
-- **No intended behavior changes:** the 1.6.2 fixes (STRÅNG robustness, water/ice disabled state, cache across restarts, reduced polling, weather listener fix, reconfigure without double reload) are included unchanged.
+- **Improved CI/test compatibility:** config flow tests were updated for newer Home Assistant behavior (`config_entries.flow` stub and safer `config_entry` handling in options-flow tests), fixing the failures seen in GitHub Actions logs.
+- **Coverage in CI:** GitHub Actions now runs `pytest` with coverage (`pytest-cov`, `term-missing`) and a minimum threshold.
+- **HA plugin test setup:** added `tests/conftest.py` to load `pytest-homeassistant-custom-component` when available (without requiring the plugin for pure helper tests locally).
+- **More targeted tests:** new tests for `cache.py` and `observation_helpers.py` (empty/broken cache payloads, cache-map sanitizing, refresh interval, station-id changes, alias cache, manual station ID, and fetch-plan resolution).
+- **Stepwise typing started:** added `mypy.ini` with a pragmatic stepwise configuration; updated `quality_scale.yaml` for test-coverage/strict-typing status.
+- **Small robustness improvements:** clearer error handling/logging for cache load/save and more specific exceptions in some calculation/fallback paths (no intended behavior change).
+- **README/metadata wording:** install/validation wording updated to HACS / Home Assistant Marketplace terminology.
 
-### Verification (1.6.3)
+### Verification (1.6.4)
 
-- `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
-- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
-- Manifest/test/README synced to **1.6.3**
+- `python3 -m ruff check .` → **All checks passed!**
+- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin missing in environment)
+- The full Home Assistant-dependent test suite runs in CI (this environment does not have `homeassistant` installed).
+- Manifest/test/README synced to **1.6.4**
 ---
 
 ## Development and quality

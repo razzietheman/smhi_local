@@ -4,12 +4,15 @@ norecursedirs = [".git", "testing_config"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
-source = ["custom_components"]
+source = ["custom_components/smhi_local"]
 omit = [
     "tests/*",
+    "*/__pycache__/*",
 ]
 
 [tool.coverage.report]
+show_missing = true
+skip_covered = false
 exclude_lines = [
     "pragma: no cover",
     "raise NotImplementedError",

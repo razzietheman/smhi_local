@@ -484,7 +484,7 @@ def _data_is_stale(data: dict[str, Any] | None) -> bool:
         return True
     try:
         age = (dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds()
-    except Exception:  # noqa: BLE001
+    except (TypeError, ValueError, OverflowError):
         return True
     return age > CACHE_MAX_AGE_MINUTES * 60
 
@@ -499,7 +499,7 @@ def _cache_age_minutes(data: dict[str, Any] | None) -> int | None:
         return None
     try:
         return max(0, int((dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds() // 60))
-    except Exception:  # noqa: BLE001
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
