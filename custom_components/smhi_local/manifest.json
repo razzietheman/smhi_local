@@ -10,7 +10,8 @@
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/razzietheman/smhi_local/issues",
+  "loggers": ["custom_components.smhi_local"],
   "quality_scale": "custom",
   "requirements": [],
-  "version": "1.6.4"
+  "version": "1.6.6"
 }

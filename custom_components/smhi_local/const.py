@@ -43,6 +43,11 @@ DEFAULT_UPDATE_INTERVAL = 300  # seconds
 # stale and entities using it become unavailable (the status sensor stays up).
 CACHE_MAX_AGE_MINUTES = 360  # 6 h
 
+# Throttle repeated fetch-failure warnings per data layer
+FETCH_ERROR_LOG_INTERVAL_MINUTES = 30
+# Refresh optional (slower) observation layers every N coordinator polls
+OBSERVATION_REFRESH_EVERY_N_POLLS = 6
+
 # Shared UI/state strings
 DISABLED_VALUE = "Ej aktiverad"
 

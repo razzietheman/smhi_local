@@ -51,6 +51,7 @@ class Hass:
 def test_user_step_creates_entry_with_sensible_defaults():
     flow = object.__new__(SmhiLocalConfigFlow)
     flow.hass = Hass(Entry({}))
+    flow.context = {}
 
     result = asyncio.run(
         flow.async_step_user(

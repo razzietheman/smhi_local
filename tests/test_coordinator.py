@@ -616,3 +616,34 @@ def test_async_load_cache_restores_station_caches():
     asyncio.run(coord.async_load_cache())
     assert coord._water_station_cache
     assert coord._ice_station_cache
+
+def test_async_load_cache_ignores_station_cache_for_different_location():
+    """Station/cloud cache from another location must not leak into this entry."""
+    from custom_components.smhi_local.derived import build_cache_payload
+
+    coord = make_coordinator(None)
+    coord.entry.data = {"latitude": 59.33, "longitude": 18.07}  # different location
+    payload = build_cache_payload(
+        saved_at="2026-12-07T12:00:00+00:00",
+        last_good={
+            "timeSeries": [{"validTime": "2026-12-07T12:00:00Z", "parameters": []}],
+            "latitude": 58.39,
+            "longitude": 13.84,
+        },
+        last_cloud_base=123.0,
+        last_cloud_top=456.0,
+        water_station_cache={"58.39:13.84:auto:": {"station_id": "STN-1"}},
+        ice_station_cache={"58.39:13.84:": {"station_id": "ICE-1"}},
+    )
+
+    class FakeStore:
+        async def async_load(self):
+            return payload
+
+    coord._store = FakeStore()
+    asyncio.run(coord.async_load_cache())
+    assert coord._last_good is None
+    assert coord._last_cloud_base is None
+    assert coord._last_cloud_top is None
+    assert coord._water_station_cache == {}
+    assert coord._ice_station_cache == {}

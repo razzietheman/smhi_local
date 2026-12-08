@@ -4,7 +4,7 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-> **Status:** 1.6.3 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+> **Status:** 1.6.6 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
 
 ---
 
@@ -126,24 +126,23 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
-## Nytt i 1.6.4
+## Nytt i 1.6.6
 
-**Fokus:** CI/test-kvalitet och underhållbarhet (ingen avsiktlig ändring av prognoslogik).
+**Fokus:** intern koduppstädning/refaktorering för läsbarhet och underhåll (ingen avsiktlig ändring av prognoslogik).
 
-- **CI/testkompatibilitet förbättrad:** config flow-testerna uppdaterade för nyare Home Assistant-beteende (`config_entries.flow`-stub och säkrare hantering av `config_entry` i options flow-tester), vilket åtgärdar felen som syntes i GitHub Actions-loggarna.
-- **Coverage i CI:** GitHub Actions kör nu `pytest` med coverage (`pytest-cov`, `term-missing`) och minimitröskel.
-- **Testsetup för HA-plugin:** `tests/conftest.py` lade till kompatibel laddning av `pytest-homeassistant-custom-component` när den finns (utan att kräva pluginen för rena helper-tester lokalt).
-- **Fler riktade tester:** nya tester för `cache.py` och `observation_helpers.py` (tom/trasig cache-payload, cache-map-sanering, refresh-intervall, stations-id-byte, alias-cache, manuellt station-id och fetch-plan).
-- **Stegvis typning påbörjad:** `mypy.ini` tillagd med pragmatisk stegvis konfiguration; `quality_scale.yaml` uppdaterad för test-coverage/strict-typing-status.
-- **Små robusthetsförbättringar:** tydligare felhantering/loggning vid cache load/save och mer specifika undantag i några beräknings-/fallbackvägar (ingen avsiktlig beteendeförändring).
-- **README/metadata-text:** installation/valideringstext uppdaterad till HACS / Home Assistant Marketplace-formulering.
+- **Coordinatorn polerad:** duplicerad vatten/is-cache/throttle-logik samlad i en intern hjälpfunktion, vilket minskar risken för regressionsfel.
+- **Compat-wrapperlogik flyttad:** wrapperlogik för `is_night`/sunshine flyttad till `wrappers.py` (med `wrapper.py` som alias) så `coordinator.py` är mer fokuserad på orkestrering.
+- **`derived.py` uppdelad i domäner:** implementationen delades upp i `derived_forecast.py`, `derived_warnings.py` och `derived_status.py`, medan `derived.py` behålls som bakåtkompatibel facade.
+- **`api.py` uppdelad i domäner:** observations/stationsanrop flyttade till `api_observations.py` och forecast/analys-anrop (snow1g/fire/warnings/STRÅNG) till `api_forecast.py`; `api.py` fungerar som stabil facade/orkestrering.
+- **Cache-robusthet:** station/cloud-cache återställs inte längre från en sparad cache som hör till en annan plats.
+- **Tester:** regressionstest tillagt för att säkerställa att cache från annan plats inte läcker in.
 
-### Verifiering (1.6.4)
+### Verifiering (1.6.6)
 
 - `python3 -m ruff check .` → **All checks passed!**
 - `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin saknas i miljön)
 - Full testsuite med Home Assistant-beroenden körs i CI (miljön här saknar `homeassistant` installerat).
-- Manifest/test/README synkade till **1.6.4**
+- Manifest/test/README synkade till **1.6.6**
 ---
 
 ## Utveckling och kvalitet
@@ -167,7 +166,7 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
-> **Status:** 1.6.3 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
+> **Status:** 1.6.6 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
 
 ---
 
@@ -289,24 +288,23 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
-## What’s new in 1.6.4
+## What’s new in 1.6.6
 
-**Focus:** CI/test quality and maintainability (no intended forecast-logic behavior change).
+**Focus:** internal code cleanup/refactoring for readability and maintainability (no intended forecast-logic behavior change).
 
-- **Improved CI/test compatibility:** config flow tests were updated for newer Home Assistant behavior (`config_entries.flow` stub and safer `config_entry` handling in options-flow tests), fixing the failures seen in GitHub Actions logs.
-- **Coverage in CI:** GitHub Actions now runs `pytest` with coverage (`pytest-cov`, `term-missing`) and a minimum threshold.
-- **HA plugin test setup:** added `tests/conftest.py` to load `pytest-homeassistant-custom-component` when available (without requiring the plugin for pure helper tests locally).
-- **More targeted tests:** new tests for `cache.py` and `observation_helpers.py` (empty/broken cache payloads, cache-map sanitizing, refresh interval, station-id changes, alias cache, manual station ID, and fetch-plan resolution).
-- **Stepwise typing started:** added `mypy.ini` with a pragmatic stepwise configuration; updated `quality_scale.yaml` for test-coverage/strict-typing status.
-- **Small robustness improvements:** clearer error handling/logging for cache load/save and more specific exceptions in some calculation/fallback paths (no intended behavior change).
-- **README/metadata wording:** install/validation wording updated to HACS / Home Assistant Marketplace terminology.
+- **Coordinator polished:** duplicated water/ice cache/throttle logic was consolidated into a small internal helper, reducing regression risk.
+- **Compat wrapper logic moved:** `is_night`/sunshine wrapper logic moved to `wrappers.py` (with `wrapper.py` as an alias) so `coordinator.py` stays focused on orchestration.
+- **`derived.py` split by domain:** implementation split into `derived_forecast.py`, `derived_warnings.py`, and `derived_status.py`, while `derived.py` remains as a backward-compatible facade.
+- **`api.py` split by domain:** observation/station calls moved to `api_observations.py` and forecast/analysis calls (snow1g/fire/warnings/STRÅNG) to `api_forecast.py`; `api.py` is now a stable facade/orchestration layer.
+- **Cache robustness:** station/cloud cache is no longer restored from a saved cache that belongs to a different location.
+- **Tests:** added a regression test to ensure cache from another location does not leak in.
 
-### Verification (1.6.4)
+### Verification (1.6.6)
 
 - `python3 -m ruff check .` → **All checks passed!**
 - `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin missing in environment)
 - The full Home Assistant-dependent test suite runs in CI (this environment does not have `homeassistant` installed).
-- Manifest/test/README synced to **1.6.4**
+- Manifest/test/README synced to **1.6.6**
 ---
 
 ## Development and quality

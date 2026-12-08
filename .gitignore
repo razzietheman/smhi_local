@@ -42,3 +42,8 @@ known_devices.yaml
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Tool caches
+.mypy_cache/
+.ruff_cache/
+coverage.xml
