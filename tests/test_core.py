@@ -258,6 +258,7 @@ def test_sunshine_factor_blocks_thick_clouds_and_precip():
     assert coord_module._sunshine_factor({"symbol_code": 7, "cloud_area_fraction": 2}) <= 0.05
 
 
+
 def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
     from homeassistant.util import dt as dt_util
 
@@ -409,6 +410,98 @@ def test_thunder_symbol_does_not_force_percent():
     )
     assert result["thunder_risk_12h"] == 0
     assert result["thunder_risk_text"] == "Åska möjlig i eftermiddag"
+
+def test_compute_derived_reports_ongoing_precipitation():
+    from custom_components.smhi_local.derived import compute_derived
+
+    now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    series = [
+        {
+            "time": "2026-06-20T11:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 0.5,
+                "probability_of_precipitation": 80,
+                "symbol_code": 18,
+                "precipitation_category": 3,
+                "thunderstorm_probability": 0,
+            },
+        },
+        {
+            "time": "2026-06-20T12:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 0.4,
+                "probability_of_precipitation": 80,
+                "symbol_code": 18,
+                "precipitation_category": 3,
+                "thunderstorm_probability": 0,
+            },
+        },
+        {
+            "time": "2026-06-20T13:00:00+00:00",
+            "data": {
+                "precipitation_amount_mean": 0.0,
+                "probability_of_precipitation": 0,
+                "symbol_code": 2,
+                "precipitation_category": 0,
+                "thunderstorm_probability": 0,
+            },
+        },
+    ]
+    result = compute_derived(
+        series,
+        hass=object(),
+        strang_hours=None,
+        strang_last_hour_end=None,
+        sunshine_hours_today_func=lambda *a, **k: {},
+        now_ts=now.timestamp(),
+        bad_visibility_km=10.0,
+        format_local_time=lambda t: t,
+        visibility_text=lambda *_: "ok",
+        relative_when_sv=lambda *_: "",
+    )
+    assert result["next_precip_amount"] == 0.5
+    assert result["next_precip_type"] == "Regn"
+    assert result["next_precip_time_iso"] == "2026-06-20T11:00:00+00:00"
+    assert result["next_precip_time"] != "Ingen nederbörd"
+
+
+def test_warnings_bundle_truncates_large_lists():
+    from custom_components.smhi_local.derived import _compute_warnings
+
+    warnings = []
+    for i in range(25):
+        warnings.append(
+            {
+                "event": {"sv": f"Event {i}"},
+                "warningAreas": [
+                    {
+                        "id": i,
+                        "areaName": {"sv": f"Area {i}"},
+                        "affectedAreas": [{"sv": "Sverige"}],
+                        "warningLevel": {"code": "YELLOW", "sv": "Gul"},
+                        "area": {
+                            "geometry": {
+                                "type": "Polygon",
+                                "coordinates": [[[10, 55], [20, 55], [20, 70], [10, 70], [10, 55]]],
+                            }
+                        },
+                    }
+                ],
+            }
+        )
+
+    result = _compute_warnings(
+        {"warnings": warnings},
+        lat=60.0,
+        lon=15.0,
+        area_opt="all",
+        warning_area_all="all",
+    )
+    assert result["warnings_count"] == 25
+    assert result["warnings_total"] == 25
+    assert result["warnings_list_truncated"] is True
+    assert len(result["warnings_list"]) == 20
+
 
 
 def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):

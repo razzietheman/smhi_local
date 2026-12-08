@@ -36,6 +36,21 @@ from .api import (
 from .api import (
     async_fetch_water as _api_fetch_water,
 )
+from .cache import (
+    build_cache_payload as _build_cache_payload,
+)
+from .cache import (
+    restore_cache_state as _restore_cache_state,
+)
+from .cache import (
+    round_location as _round_location,
+)
+from .cache import (
+    should_refresh_optional as _should_refresh_optional,
+)
+from .cache import (
+    station_cache_key as _station_cache_key,
+)
 from .const import (
     API_FIRE_URL,
     API_URL,
@@ -98,9 +113,6 @@ from .derived import (
     _symbol_to_condition as _symbol_to_condition,
 )
 from .derived import (
-    build_cache_payload as _build_cache_payload,
-)
-from .derived import (
     compute_bundles as _compute_bundles,
 )
 from .derived import (
@@ -138,12 +150,6 @@ from .derived import (
 )
 from .derived import (
     resolve_warning_area_filter as _resolve_warning_area_filter,
-)
-from .derived import (
-    restore_cache_state as _restore_cache_state,
-)
-from .derived import (
-    round_location as _round_location,
 )
 from .formatting import (
     CONDITION_SV,
@@ -264,6 +270,9 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Cache resolved station choices to avoid station-list lookups on every poll.
         self._water_station_cache: dict[str, Any] = {}
         self._ice_station_cache: dict[str, Any] = {}
+        # Sampling throttle for optional water/ice data (poll every 6th).
+        self._water_poll_counter = 0
+        self._ice_poll_counter = 0
 
     @property
     def source_data(self) -> dict[str, Any]:
@@ -291,6 +300,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.exception("SMHI Local: could not load persistent cache")
             return
         state = _restore_cache_state(data)
+        self._water_station_cache = dict(state.get("water_station_cache") or {})
+        self._ice_station_cache = dict(state.get("ice_station_cache") or {})
         last_good = state.get("last_good")
         if isinstance(last_good, dict):
             try:
@@ -329,6 +340,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             last_good=self._last_good,
             last_cloud_base=self._last_cloud_base,
             last_cloud_top=self._last_cloud_top,
+            water_station_cache=self._water_station_cache,
+            ice_station_cache=self._ice_station_cache,
         )
         if payload is None:
             return
@@ -356,7 +369,7 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("SMHI %s: %s (throttled)", layer, reason)
             return
         hidden = int(decision["hidden"])
-        suffix = f" – {hidden} fler misslyckade försök" if hidden else ""
+        suffix = f" ({hidden} more failed attempts)" if hidden else ""
         _LOGGER.warning("SMHI %s: %s%s", layer, reason, suffix)
 
     def _nearest_entry(
@@ -619,22 +632,34 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         manual_id: str | None,
     ) -> dict[str, Any]:
         """Resolve nearest hydro/ocean station and latest readings."""
-        cache_key = f"{round(lat,4)}:{round(lon,4)}:{source}:{manual_id or ''}"
+        cache_key = _station_cache_key(lat, lon, source, manual_id)
         cached = self._water_station_cache.get(cache_key) or {}
+
+        # Optional sampling throttle for auto station selection. Manual station
+        # IDs are always fetched (explicit user choice).
+        if manual_id is None:
+            self._water_poll_counter += 1
+            previous = (self._last_good or {}).get("water") if isinstance(self._last_good, dict) else None
+            if (
+                isinstance(previous, dict)
+                and any(previous.get(k) is not None for k in ("water_level", "water_temperature", "wave_height"))
+                and not _should_refresh_optional(previous, counter=self._water_poll_counter, interval=6)
+            ):
+                return previous
+
         fetch_source = source
-        station_key = None
+        station_key = manual_id
         station_name = cached.get("water_station")
         station_distance = cached.get("water_station_distance")
 
-        if manual_id:
-            station_key = manual_id
-        elif source == WATER_SOURCE_AUTO:
-            resolved_source = cached.get("source")
-            if resolved_source in (WATER_SOURCE_HYDRO, WATER_SOURCE_OCEAN) and cached.get("station_id"):
-                fetch_source = resolved_source
+        if not manual_id:
+            if source == WATER_SOURCE_AUTO:
+                resolved_source = cached.get("source")
+                if resolved_source in (WATER_SOURCE_HYDRO, WATER_SOURCE_OCEAN) and cached.get("station_id"):
+                    fetch_source = resolved_source
+                    station_key = cached.get("station_id")
+            elif cached.get("station_id"):
                 station_key = cached.get("station_id")
-        elif cached.get("station_id"):
-            station_key = cached.get("station_id")
 
         result = await _api_fetch_water(
             self.session,
@@ -647,26 +672,24 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             station_distance=station_distance,
         )
 
-        if manual_id:
-            self._water_station_cache[cache_key] = {
-                "station_id": manual_id,
-                "water_station": result.get("water_station"),
-                "water_station_distance": result.get("water_station_distance"),
-                "source": fetch_source,
-            }
-        elif result.get("station_id"):
-            resolved_source = result.get("source") or fetch_source
-            resolved = {
-                "station_id": result.get("station_id"),
+        changed = False
+        resolved_source = str(result.get("source") or fetch_source)
+        station_id = manual_id or result.get("station_id")
+        if station_id:
+            entry = {
+                "station_id": station_id,
                 "water_station": result.get("water_station"),
                 "water_station_distance": result.get("water_station_distance"),
                 "source": resolved_source,
             }
-            self._water_station_cache[cache_key] = resolved
-            if source != resolved_source:
-                self._water_station_cache[
-                    f"{round(lat,4)}:{round(lon,4)}:{resolved_source}:"
-                ] = resolved
+            changed = self._water_station_cache.get(cache_key) != entry
+            self._water_station_cache[cache_key] = entry
+            if not manual_id and source != resolved_source:
+                alias_key = _station_cache_key(lat, lon, resolved_source, None)
+                changed = changed or self._water_station_cache.get(alias_key) != entry
+                self._water_station_cache[alias_key] = entry
+        if changed:
+            await self.async_save_cache()
         return result
 
     def water_bundle(self) -> dict[str, Any]:
@@ -681,8 +704,25 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, lat: float, lon: float, manual_id: str | None
     ) -> dict[str, Any]:
         """Ice thickness from hydroobs (param 7); seasonal archive data."""
-        cache_key = f"{round(lat,4)}:{round(lon,4)}:{manual_id or ''}"
+        cache_key = _station_cache_key(lat, lon, "", manual_id)
         cached = self._ice_station_cache.get(cache_key) or {}
+
+        # Optional sampling throttle: manual IDs are always fetched.
+        if manual_id is None:
+            self._ice_poll_counter += 1
+            previous = (self._last_good or {}).get("ice") if isinstance(self._last_good, dict) else None
+            if (
+                isinstance(previous, dict)
+                and previous.get("ice_thickness") is not None
+                and not _should_refresh_optional(
+                    previous,
+                    counter=self._ice_poll_counter,
+                    interval=6,
+                    has_value_key="ice_thickness",
+                )
+            ):
+                return previous
+
         result = await _api_fetch_ice(
             self.session,
             lat,
@@ -692,18 +732,17 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             station_name=cached.get("ice_station"),
             station_distance=cached.get("ice_station_distance"),
         )
-        if manual_id:
-            self._ice_station_cache[cache_key] = {
-                "station_id": manual_id,
+
+        station_id = manual_id or result.get("station_id")
+        if station_id:
+            entry = {
+                "station_id": station_id,
                 "ice_station": result.get("ice_station"),
                 "ice_station_distance": result.get("ice_station_distance"),
             }
-        elif result.get("station_id"):
-            self._ice_station_cache[cache_key] = {
-                "station_id": result.get("station_id"),
-                "ice_station": result.get("ice_station"),
-                "ice_station_distance": result.get("ice_station_distance"),
-            }
+            if self._ice_station_cache.get(cache_key) != entry:
+                self._ice_station_cache[cache_key] = entry
+                await self.async_save_cache()
         return result
 
     def ice_bundle(self) -> dict[str, Any]:

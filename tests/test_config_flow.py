@@ -140,14 +140,16 @@ def test_reconfigure_flow_shows_form_and_updates_entry():
     flow._get_reconfigure_entry = lambda: entry
     flow._async_current_entries = lambda: [entry]
     flow.async_show_form = lambda **kw: kw
-    def fake_update_reload_and_abort(entry, *, unique_id=None, data_updates=None, **kwargs):
-        return {
-            "type": "abort",
-            "reason": "reconfigure_successful",
-            "data_updates": data_updates,
-            "unique_id": unique_id,
-        }
-    flow.async_update_reload_and_abort = fake_update_reload_and_abort
+
+    updated = {}
+
+    class _ConfigEntries:
+        def async_update_entry(self, entry_obj, **kwargs):
+            updated["entry"] = entry_obj
+            updated.update(kwargs)
+
+    flow.hass.config_entries = _ConfigEntries()
+    flow.async_abort = lambda *, reason: {"type": "abort", "reason": reason}
 
     # Show form
     form = asyncio.run(flow.async_step_reconfigure(None))
@@ -161,10 +163,12 @@ def test_reconfigure_flow_shows_form_and_updates_entry():
     )
     assert result["type"] == "abort"
     assert result["reason"] == "reconfigure_successful"
-    assert result["data_updates"]["name"] == "Hemma"
-    assert result["data_updates"]["latitude"] == 59.33
-    assert result["data_updates"]["longitude"] == 18.07
-    assert result["unique_id"] == "smhi_59.33_18.07"
+    assert updated["entry"] is entry
+    assert updated["unique_id"] == "smhi_59.33_18.07"
+    assert updated["title"] == "Hemma"
+    assert updated["data"]["name"] == "Hemma"
+    assert updated["data"]["latitude"] == 59.33
+    assert updated["data"]["longitude"] == 18.07
 
 
 def test_user_step_shows_form_with_home_defaults():

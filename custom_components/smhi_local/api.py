@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
+from homeassistant.util import dt as dt_util
 
 from .const import (
     HYDRO_BASE,
@@ -18,11 +19,6 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _dt_util():
-    from homeassistant.util import dt as dt_util
-    return dt_util
 
 
 
@@ -226,12 +222,12 @@ async def async_fetch_strang_sunshine_today(
 
     Uses STRANG_SUNSHINE_PARAM (119), verified against SMHI STRÅNG Open Data.
     """
-    now_utc = _dt_util().utcnow()
-    now_local = _dt_util().as_local(now_utc)
+    now_utc = dt_util.utcnow()
+    now_local = dt_util.as_local(now_utc)
     start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
     end_local = start_local + timedelta(days=1) - timedelta(hours=1)
-    start_utc = _dt_util().as_utc(start_local)
-    end_utc = _dt_util().as_utc(end_local)
+    start_utc = dt_util.as_utc(start_local)
+    end_utc = dt_util.as_utc(end_local)
     fmt = "%Y%m%d%H"
     url = (
         f"{STRANG_BASE}/lon/{lon}/lat/{lat}/parameter/{STRANG_SUNSHINE_PARAM}/data.json"
@@ -270,34 +266,45 @@ async def async_fetch_strang_sunshine_today(
             "strang_last_hour_end": None,
         }
 
-    minutes_total = 0.0
-    counted = 0
-    last_hour_end: str | None = None
-    last_hour_end_dt = None
+    # Index rows by UTC hour start. Walk hour-by-hour and stop at the
+    # first missing completed hour after data has started, so gaps are filled
+    # by the forecast remainder instead of being silently dropped.
+    by_hour: dict = {}
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, dict):
                 continue
             ts = str(row.get("date_time") or "")
-            dt = _dt_util().parse_datetime(ts)
+            dt = dt_util.parse_datetime(ts)
             if dt is None:
                 continue
-            if _dt_util().as_local(dt).date() != now_local.date():
-                continue
-            hour_end = _dt_util().as_utc(dt) + timedelta(hours=1)
-            if hour_end > now_utc:
+            if dt_util.as_local(dt).date() != now_local.date():
                 continue
             try:
                 val = float(row.get("value"))
             except (TypeError, ValueError):
                 continue
-            if val < 0 or val > 60:
-                continue
-            minutes_total += val
-            counted += 1
-            if last_hour_end_dt is None or hour_end > last_hour_end_dt:
-                last_hour_end_dt = hour_end
-                last_hour_end = hour_end.isoformat()
+            if 0 <= val <= 60:
+                by_hour[dt_util.as_utc(dt)] = val
+
+    minutes_total = 0.0
+    counted = 0
+    last_hour_end_dt = None
+    seen_data = False
+    cursor = start_utc
+    while cursor + timedelta(hours=1) <= now_utc:
+        val = by_hour.get(cursor)
+        if val is None:
+            if seen_data:
+                break  # gap after observed data: rest comes from forecast
+            cursor += timedelta(hours=1)
+            continue  # leading missing hour before first observation
+        seen_data = True
+        minutes_total += val
+        counted += 1
+        cursor += timedelta(hours=1)
+        last_hour_end_dt = cursor
+    last_hour_end = last_hour_end_dt.isoformat() if last_hour_end_dt else None
 
     if counted == 0:
         return {
@@ -480,10 +487,10 @@ async def async_fetch_ice(
     out["ice_thickness"] = thickness
     if date_ms:
         try:
-            observed = _dt_util().utc_from_timestamp(date_ms / 1000.0)
-            local = _dt_util().as_local(observed)
+            observed = dt_util.utc_from_timestamp(date_ms / 1000.0)
+            local = dt_util.as_local(observed)
             out["ice_observed_at"] = local.strftime("%Y-%m-%d %H:%M")
-            age_days = (_dt_util().utcnow() - observed).total_seconds() / 86400
+            age_days = (dt_util.utcnow() - observed).total_seconds() / 86400
             if thickness is not None and age_days <= 120:
                 out["ice_status"] = f"Istjocklek {thickness:g} cm"
             elif thickness is not None:
@@ -562,12 +569,12 @@ async def async_fetch_fire(
             payload = await response.json()
             fire_series = payload.get("timeSeries") or []
             # pick nearest validTime to now
-            now_ts = _dt_util().now().timestamp()
+            now_ts = dt_util.now().timestamp()
             best = None
             best_diff = float("inf")
             for entry in fire_series:
                 vt = entry.get("validTime")
-                dt = _dt_util().parse_datetime(vt) if vt else None
+                dt = dt_util.parse_datetime(vt) if vt else None
                 if dt is None:
                     continue
                 diff = abs(dt.timestamp() - now_ts)

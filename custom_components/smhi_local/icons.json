@@ -186,6 +186,12 @@
       },
       "current": {
         "default": "mdi:weather-partly-cloudy"
+      },
+      "next_precip_time_iso": {
+        "default": "mdi:clock-outline"
+      },
+      "next_bad_visibility_time_iso": {
+        "default": "mdi:eye-clock-outline"
       }
     }
   }

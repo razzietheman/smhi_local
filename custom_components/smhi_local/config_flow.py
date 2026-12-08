@@ -102,15 +102,17 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ):
                     return self.async_abort(reason="already_configured")
 
-            return self.async_update_reload_and_abort(
+            self.hass.config_entries.async_update_entry(
                 entry,
                 unique_id=new_unique_id,
-                data_updates={
+                title=name,
+                data={
                     CONF_NAME: name,
                     CONF_LATITUDE: lat,
                     CONF_LONGITUDE: lon,
                 },
             )
+            return self.async_abort(reason="reconfigure_successful")
 
         return self.async_show_form(
             step_id="reconfigure",

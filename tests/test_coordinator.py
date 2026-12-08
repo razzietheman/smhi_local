@@ -132,6 +132,10 @@ def make_coordinator(session=None, options=None):
     coord._last_cloud_top = None
     coord._last_fetch_error_log = {}
     coord._fetch_error_counts = {}
+    coord._water_station_cache = {}
+    coord._ice_station_cache = {}
+    coord._water_poll_counter = 0
+    coord._ice_poll_counter = 0
 
     async def no_save():
         return None
@@ -345,3 +349,270 @@ def test_strang_sunshine_sums_only_completed_hours(monkeypatch):
     assert result["strang_sunshine_today_hours"] == 1.5  # 90 min
     assert result["strang_sunshine_samples"] == 2
     assert result["strang_last_hour_end"] == "2026-06-20T12:00:00+00:00"
+
+def test_water_station_cache_reuses_station_key(monkeypatch):
+    """A cached station choice must skip the stations-list lookup."""
+    import custom_components.smhi_local.coordinator as coord_mod
+
+    coord = make_coordinator(None)
+    cache_key = f"{round(58.39, 4)}:{round(13.84, 4)}:auto:"
+    coord._water_station_cache = {
+        cache_key: {
+            "station_id": "STN-1",
+            "water_station": "Vattenstation",
+            "water_station_distance": 1.5,
+            "source": "hydro",
+        }
+    }
+
+    recorded = {}
+
+    async def fake_fetch(session, lat, lon, source, manual_id, **kwargs):
+        recorded["kwargs"] = kwargs
+        recorded["source"] = source
+        return {
+            "water_level": 1.0,
+            "water_temperature": 2.0,
+            "wave_height": None,
+            "water_station": "Vattenstation",
+            "water_station_distance": 1.5,
+            "source": source,
+            "station_id": "STN-1",
+        }
+
+    async def boom(*args, **kwargs):
+        raise AssertionError("station lookup must not run")
+
+    monkeypatch.setattr(coord_mod, "_api_fetch_water", fake_fetch)
+    monkeypatch.setattr(coord_mod, "_obs_nearest_station", boom)
+
+    result = asyncio.run(coord._async_fetch_water(58.39, 13.84, "auto", None))
+    assert result["water_level"] == 1.0
+    assert recorded["kwargs"]["station_key"] == "STN-1"
+    assert recorded["kwargs"]["station_name"] == "Vattenstation"
+    assert recorded["kwargs"]["station_distance"] == 1.5
+    # hydro was resolved from the cache, not looked up live
+    assert recorded["source"] == "hydro"
+
+
+def test_ice_station_cache_reuses_station_key(monkeypatch):
+    """A cached ice station choice must skip the stations-list lookup."""
+    import custom_components.smhi_local.coordinator as coord_mod
+
+    coord = make_coordinator(None)
+    cache_key = f"{round(58.39, 4)}:{round(13.84, 4)}:"
+    coord._ice_station_cache = {
+        cache_key: {
+            "station_id": "ICE-1",
+            "ice_station": "Isstation",
+            "ice_station_distance": 0.8,
+        }
+    }
+
+    recorded = {}
+
+    async def fake_fetch(session, lat, lon, manual_id, **kwargs):
+        recorded["kwargs"] = kwargs
+        return {
+            "ice_thickness": 12.5,
+            "ice_station": "Isstation",
+            "ice_station_distance": 0.8,
+            "ice_observed_at": None,
+            "ice_status": "Ingen isdata",
+            "station_id": "ICE-1",
+        }
+
+    async def boom(*args, **kwargs):
+        raise AssertionError("station lookup must not run")
+
+    monkeypatch.setattr(coord_mod, "_api_fetch_ice", fake_fetch)
+    monkeypatch.setattr(coord_mod, "_obs_nearest_station", boom)
+
+    result = asyncio.run(coord._async_fetch_ice(58.39, 13.84, None))
+    assert result["ice_thickness"] == 12.5
+    assert recorded["kwargs"]["station_key"] == "ICE-1"
+    assert recorded["kwargs"]["station_name"] == "Isstation"
+    assert recorded["kwargs"]["station_distance"] == 0.8
+
+
+def test_strang_sunshine_ongoing_hour_not_counted(monkeypatch):
+    """An hour whose end is after 'now' must not be counted (ongoing hour)."""
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 12, 30, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    rows = [
+        {"date_time": "2026-06-20T11:00:00Z", "value": 45.0},  # ends 12:00 <= 12:30 => include
+        {"date_time": "2026-06-20T12:00:00Z", "value": 60.0},  # ends 13:00 > 12:30 => ongoing, exclude
+    ]
+
+    class _Resp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return rows
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "ok"
+    assert result["strang_sunshine_today_hours"] == 0.75  # 45 min
+    assert result["strang_sunshine_samples"] == 1
+    assert result["strang_last_hour_end"] == "2026-06-20T12:00:00+00:00"
+
+
+def test_strang_sunshine_skips_leading_missing_hours_before_first_observation(monkeypatch):
+    """Leading missing hours before first observed row should not create a gap stop."""
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 12, 30, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    # No 00:00-09:00 rows, but data starts at 10:00 and is contiguous.
+    rows = [
+        {"date_time": "2026-06-20T10:00:00Z", "value": 60.0},
+        {"date_time": "2026-06-20T11:00:00Z", "value": 30.0},
+        {"date_time": "2026-06-20T12:00:00Z", "value": 60.0},  # ongoing
+    ]
+
+    class _Resp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return rows
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "ok"
+    assert result["strang_sunshine_today_hours"] == 1.5
+    assert result["strang_sunshine_samples"] == 2
+    assert result["strang_last_hour_end"] == "2026-06-20T12:00:00+00:00"
+
+
+def test_strang_sunshine_stops_at_first_missing_hour_after_data(monkeypatch):
+    """A gap after observed data must stop summation (forecast fills the rest)."""
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 13, 30, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    rows = [
+        {"date_time": "2026-06-20T10:00:00Z", "value": 60.0},  # include
+        # 11:00 missing -> gap, stop here
+        {"date_time": "2026-06-20T12:00:00Z", "value": 30.0},  # must NOT be counted
+    ]
+
+    class _Resp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return rows
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "ok"
+    assert result["strang_sunshine_today_hours"] == 1.0
+    assert result["strang_sunshine_samples"] == 1
+    assert result["strang_last_hour_end"] == "2026-06-20T11:00:00+00:00"
+
+
+def test_strang_sunshine_404_has_no_boundary(monkeypatch):
+    """404 means no STRÅNG data/boundary (forecast-only fallback upstream)."""
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 12, 30, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    class _Resp:
+        status = 404
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return []
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "not_available"
+    assert result["strang_sunshine_today_hours"] is None
+    assert result["strang_last_hour_end"] is None
+
+
+def test_strang_sunshine_boundary_equals_now_no_double_count(monkeypatch):
+    """An hour ending exactly at now is complete; the next hour must not be counted."""
+    from homeassistant.util import dt as dt_util
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, 0, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed_now)
+
+    rows = [
+        {"date_time": "2026-06-20T10:00:00Z", "value": 60.0},  # ends 11:00 <= 12:00 => include
+        {"date_time": "2026-06-20T11:00:00Z", "value": 30.0},  # ends 12:00 <= 12:00 => include (completed)
+        {"date_time": "2026-06-20T12:00:00Z", "value": 60.0},  # ends 13:00 > 12:00 => exclude
+    ]
+
+    class _Resp:
+        status = 200
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def json(self): return rows
+    class _Sess:
+        def get(self, *a, **k): return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today(_Sess()))
+    assert result["strang_sunshine_status"] == "ok"
+    assert result["strang_sunshine_today_hours"] == 1.5  # 90 min, not 150
+    assert result["strang_sunshine_samples"] == 2
+    assert result["strang_last_hour_end"] == "2026-06-20T12:00:00+00:00"
+
+
+def test_station_cache_persists_through_cache_payload_roundtrip():
+    """Station caches must survive an HA restart via the persistent cache."""
+    from custom_components.smhi_local.derived import (
+        build_cache_payload,
+        restore_cache_state,
+    )
+
+    payload = build_cache_payload(
+        saved_at="2026-12-07T12:00:00+00:00",
+        last_good=None,
+        last_cloud_base=None,
+        last_cloud_top=None,
+        water_station_cache={"58.39:13.84:auto:": {"station_id": "STN-1"}},
+        ice_station_cache={"58.39:13.84:": {"station_id": "ICE-1"}},
+    )
+    assert payload is not None
+    state = restore_cache_state(payload)
+    assert state["water_station_cache"]["58.39:13.84:auto:"]["station_id"] == "STN-1"
+    assert state["ice_station_cache"]["58.39:13.84:"]["station_id"] == "ICE-1"
+
+
+def test_async_load_cache_restores_station_caches():
+    """Station caches must be restored on coordinator load (HA restart)."""
+    from custom_components.smhi_local.derived import build_cache_payload
+
+    coord = make_coordinator(None)
+    payload = build_cache_payload(
+        saved_at="2026-12-07T12:00:00+00:00",
+        last_good=None,
+        last_cloud_base=None,
+        last_cloud_top=None,
+        water_station_cache={"58.39:13.84:auto:": {"station_id": "STN-1"}},
+        ice_station_cache={"58.39:13.84:": {"station_id": "ICE-1"}},
+    )
+
+    class FakeStore:
+        async def async_load(self):
+            return payload
+
+    coord._store = FakeStore()
+    asyncio.run(coord.async_load_cache())
+    assert coord._water_station_cache
+    assert coord._ice_station_cache

@@ -32,6 +32,7 @@ from .const import (
     DATA_STATUS_SENSOR_TYPES,
     DEFAULT_NAME,
     DERIVED_SENSOR_TYPES,
+    DISABLED_VALUE,
     DOMAIN,
     FIRE_SENSOR_TYPES,
     ICE_SENSOR_TYPES,
@@ -87,19 +88,16 @@ async def async_setup_entry(
         SmhiWarningSensor(coordinator, entry, name, desc)
         for desc in WARNING_SENSOR_TYPES
     )
-    water_opts = coordinator._water_observation_options()
-    if water_opts.get("enabled"):
-        entities.extend(
-            SmhiWaterSensor(coordinator, entry, name, desc)
-            for desc in WATER_SENSOR_TYPES
-        )
-
-    ice_opts = coordinator._ice_observation_options()
-    if ice_opts.get("enabled"):
-        entities.extend(
-            SmhiIceSensor(coordinator, entry, name, desc)
-            for desc in ICE_SENSOR_TYPES
-        )
+    # Always create water/ice sensors so disabled features show a clear state
+    # (DISABLED_VALUE) instead of orphaned/unavailable entities after reload.
+    entities.extend(
+        SmhiWaterSensor(coordinator, entry, name, desc)
+        for desc in WATER_SENSOR_TYPES
+    )
+    entities.extend(
+        SmhiIceSensor(coordinator, entry, name, desc)
+        for desc in ICE_SENSOR_TYPES
+    )
     entities.extend(
         SmhiStatusSensor(coordinator, entry, name, desc)
         for desc in DATA_STATUS_SENSOR_TYPES
@@ -436,9 +434,17 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         return True
 
     @property
+    def available(self) -> bool:
+        # Keep entity available when feature is disabled so it can report a
+        # clear disabled state instead of becoming unavailable/orphaned.
+        if not self._water_enabled():
+            return True
+        return super().available
+
+    @property
     def native_value(self) -> float | int | str | None:
         if not self._water_enabled():
-            return None
+            return DISABLED_VALUE
         bundle = self.coordinator.water_bundle()
         if not bundle:
             return None
@@ -455,13 +461,13 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
 
     @property
     def device_class(self):
-        if self._key == "water_station":
+        if not self._water_enabled() or self._key == "water_station":
             return None
         return self._device_class
 
     @property
     def state_class(self):
-        if self._key == "water_station":
+        if not self._water_enabled() or self._key == "water_station":
             return None
         return (
             _STATE_CLASS_MAP.get(self._state_class_cfg)
@@ -471,17 +477,19 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if self._key == "water_station":
+        if not self._water_enabled() or self._key == "water_station":
             return None
         return self._unit
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self._water_enabled():
+            return {"enabled": False, "status": DISABLED_VALUE}
         bundle = self.coordinator.water_bundle()
         if not bundle:
-            return {"enabled": self._water_enabled()}
+            return {"enabled": True}
         return {
-            "enabled": self._water_enabled(),
+            "enabled": True,
             "station": bundle.get("water_station"),
             "station_id": bundle.get("water_station_id"),
             "source": bundle.get("water_source_label"),
@@ -513,9 +521,17 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
         return bool(self._entry.options.get(CONF_ENABLE_ICE, False))
 
     @property
+    def available(self) -> bool:
+        # Keep entity available when feature is disabled so it can report a
+        # clear disabled state instead of becoming unavailable/orphaned.
+        if not self._ice_enabled():
+            return True
+        return super().available
+
+    @property
     def native_value(self) -> float | int | str | None:
         if not self._ice_enabled():
-            return None
+            return DISABLED_VALUE
         bundle = self.coordinator.ice_bundle()
         if not bundle:
             return None
@@ -532,13 +548,13 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
 
     @property
     def device_class(self):
-        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
+        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return self._device_class
 
     @property
     def state_class(self):
-        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
+        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return (
             _STATE_CLASS_MAP.get(self._state_class_cfg)
@@ -548,17 +564,19 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
+        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
             return None
         return self._unit
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self._ice_enabled():
+            return {"enabled": False, "status": DISABLED_VALUE}
         bundle = self.coordinator.ice_bundle()
         if not bundle:
-            return {"enabled": self._ice_enabled()}
+            return {"enabled": True}
         return {
-            "enabled": self._ice_enabled(),
+            "enabled": True,
             "station": bundle.get("ice_station"),
             "station_id": bundle.get("ice_station_id"),
             "status": bundle.get("ice_status"),

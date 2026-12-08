@@ -1,6 +1,7 @@
 """Weather entity for SMHI Local – current + hourly + daily forecast."""
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 from homeassistant.components.weather import (
@@ -72,10 +73,21 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
         )
 
     def _handle_coordinator_update(self) -> None:
-        """Push updated forecasts to weather subscribers."""
+        """Push updated forecasts to weather subscribers.
+
+        WeatherEntity.async_update_listeners is a coroutine on current HA
+        versions, so schedule it as a task instead of calling it directly
+        (which would leave the coroutine un-awaited).
+        """
         update_listeners = getattr(self, "async_update_listeners", None)
         if callable(update_listeners):
-            update_listeners(("daily", "hourly"))
+            task = update_listeners(("daily", "hourly"))
+            if inspect.iscoroutine(task):
+                hass = getattr(self, "hass", None)
+                if hass is not None and hasattr(hass, "async_create_task"):
+                    hass.async_create_task(task)
+                else:  # pragma: no cover
+                    task.close()
         super()._handle_coordinator_update()
 
     def _bundle(self) -> dict[str, Any]:

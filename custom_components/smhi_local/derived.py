@@ -6,6 +6,8 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from .cache import build_cache_payload as _build_cache_payload
+from .cache import restore_cache_state as _restore_cache_state
 from .const import (
     CACHE_MAX_AGE_MINUTES,
     CLOUD_LOOKAHEAD_MINUTES,
@@ -14,6 +16,9 @@ from .const import (
     PRECIP_PROBABILITY_THRESHOLD_PCT,
     PRECIP_THRESHOLD_MM,
 )
+
+build_cache_payload = _build_cache_payload
+restore_cache_state = _restore_cache_state
 
 # Wsymb2 → precip type label
 _SYMBOL_PRECIP = {
@@ -1024,47 +1029,6 @@ def nearest_entry(series: list[dict[str, Any]], now_ts: float) -> dict[str, Any]
     return best
 
 
-def restore_cache_state(data: dict[str, Any] | None) -> dict[str, Any]:
-    """Restore persisted coordinator cache state."""
-    if not data or not isinstance(data, dict):
-        return {"last_good": None, "last_cloud_base": None, "last_cloud_top": None}
-    last_good = data.get("last_good")
-    if not (isinstance(last_good, dict) and last_good.get("timeSeries")):
-        last_good = None
-    def _f(val: Any) -> float | None:
-        try:
-            return float(val) if val is not None else None
-        except (TypeError, ValueError):
-            return None
-    return {
-        "last_good": last_good,
-        "last_cloud_base": _f(data.get("last_cloud_base")),
-        "last_cloud_top": _f(data.get("last_cloud_top")),
-        "saved_at": data.get("saved_at"),
-    }
-
-
-def build_cache_payload(
-    *,
-    saved_at: str,
-    last_good: dict[str, Any] | None,
-    last_cloud_base: float | None,
-    last_cloud_top: float | None,
-) -> dict[str, Any] | None:
-    """Build persistent cache payload (without derived bundles)."""
-    if last_good is None and last_cloud_base is None and last_cloud_top is None:
-        return None
-    clean_last_good = (
-        {key: value for key, value in last_good.items() if key != "_bundles"}
-        if last_good
-        else None
-    )
-    return {
-        "saved_at": saved_at,
-        "last_good": clean_last_good,
-        "last_cloud_base": last_cloud_base,
-        "last_cloud_top": last_cloud_top,
-    }
 
 
 def resolve_warning_area_filter(options: dict[str, Any], data: dict[str, Any], *, warning_area_all: str) -> str | None:

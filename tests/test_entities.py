@@ -4,8 +4,19 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 
-from custom_components.smhi_local.const import DATA_STATUS_SENSOR_TYPES, SENSOR_TYPES
-from custom_components.smhi_local.sensor import SmhiFieldSensor, SmhiStatusSensor
+from custom_components.smhi_local.const import (
+    DATA_STATUS_SENSOR_TYPES,
+    DISABLED_VALUE,
+    ICE_SENSOR_TYPES,
+    SENSOR_TYPES,
+    WATER_SENSOR_TYPES,
+)
+from custom_components.smhi_local.sensor import (
+    SmhiFieldSensor,
+    SmhiIceSensor,
+    SmhiStatusSensor,
+    SmhiWaterSensor,
+)
 from custom_components.smhi_local.weather import SmhiWeatherEntity
 
 UTC = dt.UTC
@@ -42,6 +53,40 @@ class Coord:
 
     def status_bundle(self):
         return {"data_status": "Aktuell"}
+
+
+def test_weather_listener_update_schedules_coroutine_task():
+    """Regression: async_update_listeners coroutine must be scheduled."""
+    entity = object.__new__(SmhiWeatherEntity)
+    called = {}
+
+    async def _listeners(which):
+        called["which"] = which
+
+    class _Hass:
+        def async_create_task(self, coro):
+            called["scheduled"] = True
+            asyncio.run(coro)  # execute so coroutine is not leaked
+            return object()
+
+    entity.async_update_listeners = _listeners
+    entity.hass = _Hass()
+
+    from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+    original = getattr(CoordinatorEntity, "_handle_coordinator_update", None)
+    CoordinatorEntity._handle_coordinator_update = lambda self: called.setdefault("super", True)
+    try:
+        SmhiWeatherEntity._handle_coordinator_update(entity)
+    finally:
+        if original is None:
+            delattr(CoordinatorEntity, "_handle_coordinator_update")
+        else:
+            CoordinatorEntity._handle_coordinator_update = original
+
+    assert called["scheduled"] is True
+    assert called["which"] == ("daily", "hourly")
+    assert called["super"] is True
 
 
 def test_daily_and_hourly_forecasts_skip_past_points():
@@ -87,6 +132,42 @@ def test_status_sensor_has_unique_id_and_name():
     assert sensor._attr_translation_key == "data_status"
     assert sensor._attr_has_entity_name is True
     assert SENSOR_TYPES  # sanity: existing sensors still defined
+
+
+def test_water_sensor_reports_disabled_state_when_feature_off():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def water_bundle(self):
+            return {"water_level": 1.0, "water_station": "X", "water_station_id": "1", "water_source_label": "Sjö"}
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_water_data": False, "water_source": "auto"}})()
+    desc = next(d for d in WATER_SENSOR_TYPES if d["key"] == "water_level")
+    sensor = SmhiWaterSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == DISABLED_VALUE
+    assert sensor.extra_state_attributes == {"enabled": False, "status": DISABLED_VALUE}
+    assert sensor.device_class is None
+    assert sensor.native_unit_of_measurement is None
+
+
+def test_ice_sensor_reports_disabled_state_when_feature_off():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def ice_bundle(self):
+            return {"ice_thickness": 12.0, "ice_station": "X", "ice_station_id": "1"}
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_ice_data": False}})()
+    desc = next(d for d in ICE_SENSOR_TYPES if d["key"] == "ice_thickness")
+    sensor = SmhiIceSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == DISABLED_VALUE
+    assert sensor.extra_state_attributes == {"enabled": False, "status": DISABLED_VALUE}
+    assert sensor.device_class is None
+    assert sensor.native_unit_of_measurement is None
 
 
 def test_daily_forecast_uses_midday_representative_and_sums_precip():

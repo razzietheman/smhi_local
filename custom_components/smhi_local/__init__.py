@@ -46,5 +46,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmhiConfigEntry) -> boo
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload on options change."""
+    """Reload the entry when config entry data/options are updated."""
     await hass.config_entries.async_reload(entry.entry_id)

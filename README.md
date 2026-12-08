@@ -4,7 +4,7 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-> **Status:** 1.6.1 (lokal release) · Minsta Home Assistant: **2024.11.0** · Ingen push/publicering gjord.
+> **Status:** 1.6.2 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
 
 ---
 
@@ -74,7 +74,7 @@ I alternativ kan du styra:
 - **Vattenobservationer** på/av, källa (`auto`/hydro/ocean) och valfritt stations-ID
 - **Isobservationer** på/av och valfritt stations-ID
 
-Vatten/is-sensorer skapas bara när respektive funktion är aktiverad.
+Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna `Ej aktiverad` (tillgängliga) i stället för att bli otillgängliga/orphaned.
 
 ---
 
@@ -121,29 +121,29 @@ Vatten/is-sensorer skapas bara när respektive funktion är aktiverad.
 - **Molntyp/molnhöjd är heuristiska:** användbara som vägledning, inte flyg-/meteorologicertifikat.
 - **Vatten/is är stationsberoende:** närmaste station väljs automatiskt (eller manuellt ID). Säsongsdata kan saknas.
 - **Varningar:** default är punkt-i-polygon (rekommenderas). `all` kan ge många varningar.
+- **Vatten/is när avstängt:** entiteterna finns kvar men visar `Ej aktiverad` tills funktionen slås på.
 - **Entity-ID/namn:** integrationen använder `has_entity_name`; unika ID:n är stabila, men visningsnamn kan skilja från äldre versioner.
 
 ---
 
-## Nytt i 1.6.1
+## Nytt i 1.6.2
 
-**Fokus:** korrektare nederbörds-/åsklogik, robustare uppdateringar och bättre tidsfält.
+**Fokus:** stabilare soltidslogik, tydligare vatten/is-läge och mindre omstart/reload-överraskningar.
 
-- **Nederbörd nästa/12 h mer konsekvent:** `precip_next_12h` använder samma “riktig nederbörd”-bedömning som nästa-nederbörd och summerar intervallmedvetet över 12h-fönstret.
-- **Pågående regn upptäcks bättre:** nästa nederbörd/period kan nu inkludera pågående nederbörd som startade före “nu”.
-- **Daglig prognos förbättrad:** väljer representativ dagpunkt nära middag för symbol/vind och summerar nederbörd intervallmedvetet.
-- **Åskrisk utan påhittad procent:** åsksymbol tvingar inte längre upp risken till 80%; modellens sannolikhet används.
-- **Nya timestamp-sensorer:** `next_precip_time_iso` och `next_bad_visibility_time_iso`.
-- **Snabbare/mindre skört hämtflöde:** forecast/fire/varningar/STRÅNG/vatten/is hämtas parallellt; stationsval för vatten/is cachas i minnet.
-- **Varningsattribut begränsas:** `warnings_list` trunkeras (med total/trunkerad-indikator) för att minska recorder-belastning.
-- **Reconfigure/cache/forecast-fixar från 1.6.1-arbetet:** koordinatbyte vid reconfigure, ingen cache-återanvändning över platsbyte, forecast-listeners uppdateras, dag/natt beräknas för postens koordinater, cache-sparning fördröjs (`delay_save`).
-- **Vatten/is-entiteter:** skapas bara när funktionen är aktiverad; saknad data returnerar `None` i stället för textvärden som bryter numerisk metadata.
+- **STRÅNG-soltimmar mer robusta:** soltimmar summeras timme-för-timme från lokal midnatt, endast avslutade timmar räknas och summeringen stoppas vid första saknad timme efter påbörjad data (gap fylls av prognosremainder i stället för att tyst tappas).
+- **STRÅNG-tidsstämpel verifierad:** mot riktig SMHI STRÅNG-data är `date_time` timmens start; integrationens `hour_end = date_time + 1h`-tolkning är därför korrekt.
+- **Vatten/is tydligare när avstängt:** vatten/is-sensorer skapas alltid och visar `Ej aktiverad` när funktionen är av (tillgängliga, inte orphaned/unavailable). Numeriska värden returneras bara när funktionen är aktiv.
+- **Vatten/is-cache över omstart:** vald station (cache) sparas i persistent cache och återställs vid HA-omstart.
+- **Mindre onödig polling:** vatten/is hämtas inte lika ofta när data redan finns (auto: var 6:e poll), medan manuellt valt stations-ID alltid hämtas.
+- **Weather-lyssnarfix:** forecast-uppdateringar till väderentiteten schemaläggs korrekt när HA:s listener-API är async (åtgärdar “coroutine was never awaited”).
+- **Reconfigure utan dubbel reload:** reconfigure uppdaterar posten och låter normal reload-hantering ta hand om omladdning.
+- **Intern städning:** cachelogik bruten ut till `cache.py`, koordinatorn förenklad och tester utökade för STRÅNG-gap/leading-missing/ongoing, disabled-sensorläge och weather-listener.
 
-### Verifiering (1.6.1)
+### Verifiering (1.6.2)
 
-- `python3 -m pytest -q` → **53 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
-- `ruff check .` → **All checks passed!**
-- Manifest/test/README synkade till **1.6.1**
+- `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- Manifest/test/README synkade till **1.6.2**
 
 ---
 
@@ -168,7 +168,7 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
-> **Status:** 1.6.1 (local release) · Minimum Home Assistant: **2024.11.0** · No push/publication performed.
+> **Status:** 1.6.2 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
 
 ---
 
@@ -238,7 +238,7 @@ In options you can control:
 - **Water observations** on/off, source (`auto`/hydro/ocean), and optional station ID
 - **Ice observations** on/off and optional station ID
 
-Water/ice sensors are only created when the feature is enabled.
+Water/ice sensors are always created. When the feature is disabled, they show `Ej aktiverad` (available) instead of becoming unavailable/orphaned.
 
 ---
 
@@ -285,30 +285,29 @@ Water/ice sensors are only created when the feature is enabled.
 - **Cloud type/height are heuristics:** useful guidance, not certified meteorological measurements.
 - **Water/ice are station-dependent:** nearest station is selected automatically (or by manual ID). Seasonal data may be missing.
 - **Warnings:** default is point-in-polygon (recommended). `all` can produce many warnings.
+- **Water/ice when disabled:** entities remain but show `Ej aktiverad` until the feature is enabled.
 - **Entity IDs/names:** the integration uses `has_entity_name`; unique IDs are stable, but display names may differ from older versions.
 
 ---
 
-## What’s new in 1.6.1
+## What’s new in 1.6.2
 
-**Focus:** more accurate precipitation/thunder logic, more robust updates, and better time fields.
+**Focus:** more robust sunshine logic, clearer water/ice state, and fewer restart/reload surprises.
 
-- **More consistent next/12h precipitation:** `precip_next_12h` uses the same “real precipitation” criteria as next-precipitation and sums interval-aware over the 12h window.
-- **Ongoing rain detection improved:** next precipitation/period can now include ongoing precipitation that started before “now”.
-- **Daily forecast improved:** picks a representative midday point for symbol/wind and sums precipitation interval-aware.
-- **Thunder risk without invented percentage:** thunder symbols no longer force risk to 80%; the model probability is used.
-- **New timestamp sensors:** `next_precip_time_iso` and `next_bad_visibility_time_iso`.
-- **Faster/less fragile fetch flow:** forecast/fire/warnings/STRÅNG/water/ice are fetched in parallel; water/ice station selection is cached in memory.
-- **Warning attributes capped:** `warnings_list` is trimmed (with total/truncated indicators) to reduce recorder load.
-- **Reconfigure/cache/forecast fixes included in this 1.6.1 work:** coordinate changes in reconfigure, no cache reuse across location changes, forecast listeners are updated, day/night uses entry coordinates, cache writes are delayed (`delay_save`).
-- **Water/ice entities:** created only when the feature is enabled; missing data returns `None` instead of text values that break numeric metadata.
+- **More robust STRÅNG sunshine hours:** sunshine is summed hour-by-hour from local midnight, only completed hours are counted, and summation stops at the first missing hour after data has started (gaps are left to the forecast remainder instead of being silently dropped).
+- **STRÅNG timestamp semantics verified:** against real SMHI STRÅNG data, `date_time` is the hour start; the integration’s `hour_end = date_time + 1h` interpretation is therefore correct.
+- **Clearer water/ice disabled state:** water/ice sensors are always created and show `Ej aktiverad` when the feature is disabled (available, not orphaned/unavailable). Numeric values are returned only when the feature is enabled.
+- **Water/ice cache survives restarts:** selected station cache is persisted and restored on HA restart.
+- **Less unnecessary polling:** water/ice are not fetched as often when data already exists (auto: every 6th poll), while manually selected station IDs are always fetched.
+- **Weather listener fix:** forecast updates are scheduled correctly when HA’s listener API is async (fixes “coroutine was never awaited”).
+- **Reconfigure without double reload:** reconfigure updates the entry and lets the normal reload handler perform the reload.
+- **Internal cleanup:** cache logic moved to `cache.py`, coordinator simplified, and tests expanded for STRÅNG gap/leading-missing/ongoing, disabled-sensor state, and the weather listener.
 
-### Verification (1.6.1)
+### Verification (1.6.2)
 
-- `python3 -m pytest -q` → **53 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
-- `ruff check .` → **All checks passed!**
-- Manifest/test/README synced to **1.6.1**
-
+- `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- Manifest/test/README synced to **1.6.2**
 ---
 
 ## Development and quality

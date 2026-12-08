@@ -42,6 +42,10 @@ DEFAULT_UPDATE_INTERVAL = 300  # seconds
 # Freshness / cache policy. After this age the cached forecast is considered
 # stale and entities using it become unavailable (the status sensor stays up).
 CACHE_MAX_AGE_MINUTES = 360  # 6 h
+
+# Shared UI/state strings
+DISABLED_VALUE = "Ej aktiverad"
+
 # Cloud base/top fallback is only allowed from points near "now", never from
 # arbitrary forecast points days away.
 CLOUD_LOOKAHEAD_MINUTES = 180  # 3 h
