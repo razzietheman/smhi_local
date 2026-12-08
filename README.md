@@ -4,7 +4,7 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-> **Status:** 1.6.2 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+> **Status:** 1.6.3 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
 
 ---
 
@@ -126,24 +126,20 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
-## Nytt i 1.6.2
+## Nytt i 1.6.3
 
-**Fokus:** stabilare soltidslogik, tydligare vatten/is-läge och mindre omstart/reload-överraskningar.
+**Fokus:** intern städning av koordinatorn utan beteendeförändring, plus tydligare release/README-status.
 
-- **STRÅNG-soltimmar mer robusta:** soltimmar summeras timme-för-timme från lokal midnatt, endast avslutade timmar räknas och summeringen stoppas vid första saknad timme efter påbörjad data (gap fylls av prognosremainder i stället för att tyst tappas).
-- **STRÅNG-tidsstämpel verifierad:** mot riktig SMHI STRÅNG-data är `date_time` timmens start; integrationens `hour_end = date_time + 1h`-tolkning är därför korrekt.
-- **Vatten/is tydligare när avstängt:** vatten/is-sensorer skapas alltid och visar `Ej aktiverad` när funktionen är av (tillgängliga, inte orphaned/unavailable). Numeriska värden returneras bara när funktionen är aktiv.
-- **Vatten/is-cache över omstart:** vald station (cache) sparas i persistent cache och återställs vid HA-omstart.
-- **Mindre onödig polling:** vatten/is hämtas inte lika ofta när data redan finns (auto: var 6:e poll), medan manuellt valt stations-ID alltid hämtas.
-- **Weather-lyssnarfix:** forecast-uppdateringar till väderentiteten schemaläggs korrekt när HA:s listener-API är async (åtgärdar “coroutine was never awaited”).
-- **Reconfigure utan dubbel reload:** reconfigure uppdaterar posten och låter normal reload-hantering ta hand om omladdning.
-- **Intern städning:** cachelogik bruten ut till `cache.py`, koordinatorn förenklad och tester utökade för STRÅNG-gap/leading-missing/ongoing, disabled-sensorläge och weather-listener.
+- **Coordinator uppdelad i mindre moduler:** vatten/is-stationslogik flyttad till `observation_helpers.py`, kompatibilitets-/wrapperlogik till `compat.py`, och `module.py` behålls som bakåtkompatibel facade för befintliga importer/monkeypatchar.
+- **Coordinatorn lättare att underhålla:** `coordinator.py` är mer fokuserad på HA-plumbing (setup, cache-livscykel, polling, bundle-uppdatering) medan hjälplogik ligger i separata moduler.
+- **Bakåtkompatibilitet behållen:** publika/testade funktionsnamn och wrapper-beteenden finns kvar via facade/compat-lagret.
+- **Inga avsiktliga beteendeförändringar:** 1.6.2-fixarna (STRÅNG-robusthet, vatten/is disabled-läge, cache över omstart, mindre polling, weather-listener-fix, reconfigure utan dubbel reload) ingår oförändrade.
 
-### Verifiering (1.6.2)
+### Verifiering (1.6.3)
 
 - `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
 - `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
-- Manifest/test/README synkade till **1.6.2**
+- Manifest/test/README synkade till **1.6.3**
 
 ---
 
@@ -168,7 +164,7 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
-> **Status:** 1.6.2 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
+> **Status:** 1.6.3 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
 
 ---
 
@@ -290,24 +286,20 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
-## What’s new in 1.6.2
+## What’s new in 1.6.3
 
-**Focus:** more robust sunshine logic, clearer water/ice state, and fewer restart/reload surprises.
+**Focus:** internal coordinator cleanup with no intended behavior change, plus clearer release/README status.
 
-- **More robust STRÅNG sunshine hours:** sunshine is summed hour-by-hour from local midnight, only completed hours are counted, and summation stops at the first missing hour after data has started (gaps are left to the forecast remainder instead of being silently dropped).
-- **STRÅNG timestamp semantics verified:** against real SMHI STRÅNG data, `date_time` is the hour start; the integration’s `hour_end = date_time + 1h` interpretation is therefore correct.
-- **Clearer water/ice disabled state:** water/ice sensors are always created and show `Ej aktiverad` when the feature is disabled (available, not orphaned/unavailable). Numeric values are returned only when the feature is enabled.
-- **Water/ice cache survives restarts:** selected station cache is persisted and restored on HA restart.
-- **Less unnecessary polling:** water/ice are not fetched as often when data already exists (auto: every 6th poll), while manually selected station IDs are always fetched.
-- **Weather listener fix:** forecast updates are scheduled correctly when HA’s listener API is async (fixes “coroutine was never awaited”).
-- **Reconfigure without double reload:** reconfigure updates the entry and lets the normal reload handler perform the reload.
-- **Internal cleanup:** cache logic moved to `cache.py`, coordinator simplified, and tests expanded for STRÅNG gap/leading-missing/ongoing, disabled-sensor state, and the weather listener.
+- **Coordinator split into smaller modules:** water/ice station logic moved to `observation_helpers.py`, compatibility/wrapper logic moved to `compat.py`, and `module.py` remains as a backward-compatible facade for existing imports/monkeypatching.
+- **Coordinator is easier to maintain:** `coordinator.py` is now more focused on HA plumbing (setup, cache lifecycle, polling, bundle updates) while helper logic lives in separate modules.
+- **Backward compatibility preserved:** public/tested function names and wrapper behavior are kept via the facade/compat layer.
+- **No intended behavior changes:** the 1.6.2 fixes (STRÅNG robustness, water/ice disabled state, cache across restarts, reduced polling, weather listener fix, reconfigure without double reload) are included unchanged.
 
-### Verification (1.6.2)
+### Verification (1.6.3)
 
 - `TZ=UTC python3 -m pytest -q` → **67 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`)
 - `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
-- Manifest/test/README synced to **1.6.2**
+- Manifest/test/README synced to **1.6.3**
 ---
 
 ## Development and quality

@@ -12,44 +12,102 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import (
-    _obs_nearest_station as _obs_nearest_station,
+from .compat import (  # noqa: F401
+    CONDITION_SV,
+    _cache_age_minutes,
+    _cloud_altitude_from_series,
+    _compute_current,
+    _compute_derived,
+    _compute_fire,
+    _compute_meta,
+    _compute_status,
+    _compute_sunshine_hours_today,
+    _compute_warnings,
+    _data_is_stale,
+    _format_local_time,
+    _normalize_entry,
+    _obs_nearest_station,
+    _point_in_geometry,
+    _point_in_ring,
+    _precip_event_value,
+    _precip_period_text,
+    _relative_when_sv,
+    _sunshine_factor,
+    _symbol_to_condition,
+    _visibility_text,
+    _wind_direction_sv,
 )
-from .api import (
+from .compat import (
     async_collect_layers as _api_collect_layers,
 )
-from .api import (
+from .compat import (
     async_fetch_fire as _api_fetch_fire,
 )
-from .api import (
+from .compat import (
     async_fetch_ice as _api_fetch_ice,
 )
-from .api import (
+from .compat import (
     async_fetch_snow1g as _api_fetch_snow1g,
 )
-from .api import (
-    async_fetch_strang_sunshine_today as _api_fetch_strang,
+from .compat import (
+    async_fetch_strang as _api_fetch_strang,
 )
-from .api import (
+from .compat import (
     async_fetch_warnings as _api_fetch_warnings,
 )
-from .api import (
+from .compat import (
     async_fetch_water as _api_fetch_water,
 )
-from .cache import (
+from .compat import (
     build_cache_payload as _build_cache_payload,
 )
-from .cache import (
+from .compat import (
+    compute_bundles as _compute_bundles,
+)
+from .compat import (
+    compute_current as _derived_compute_current,
+)
+from .compat import (
+    compute_derived as _derived_compute_derived,
+)
+from .compat import (
+    compute_ice_data as _compute_ice_data,
+)
+from .compat import (
+    compute_water_data as _compute_water_data,
+)
+from .compat import (
+    empty_fetch_result as _empty_fetch_result,
+)
+from .compat import (
+    fetch_error_log_decision as _fetch_error_log_decision,
+)
+from .compat import (
+    is_night as _module_is_night,
+)
+from .compat import (
+    is_night_compat as _module_is_night_compat,
+)
+from .compat import (
+    nearest_entry_func as _nearest_entry_func,
+)
+from .compat import (
+    resolve_fetch_update as _resolve_fetch_update,
+)
+from .compat import (
+    resolve_observation_options as _resolve_observation_options,
+)
+from .compat import (
+    resolve_warning_area_filter as _resolve_warning_area_filter,
+)
+from .compat import (
     restore_cache_state as _restore_cache_state,
 )
-from .cache import (
+from .compat import (
     round_location as _round_location,
 )
-from .cache import (
-    should_refresh_optional as _should_refresh_optional,
-)
-from .cache import (
-    station_cache_key as _station_cache_key,
+from .compat import (
+    sunshine_hours_today as _module_sunshine_hours_today,
 )
 from .const import (
     API_FIRE_URL,
@@ -76,101 +134,22 @@ from .const import (
     STORAGE_VERSION,
     WARNING_AREA_ALL,
     WATER_SOURCE_AUTO,
-    WATER_SOURCE_HYDRO,
-    WATER_SOURCE_OCEAN,
     WATER_SOURCE_OFF,
 )
-from .derived import (
-    _cache_age_minutes as _cache_age_minutes,
-)
-from .derived import (
-    _cloud_altitude_from_series as _cloud_altitude_from_series,
-)
-from .derived import (
-    _compute_fire,
-    _compute_meta,
-    _compute_status,
-    _compute_warnings,
-    _data_is_stale,
-    _normalize_entry,
-)
-from .derived import (
-    _point_in_geometry as _point_in_geometry,
-)
-from .derived import (
-    _point_in_ring as _point_in_ring,
-)
-from .derived import (
-    _precip_event_value as _precip_event_value,
-)
-from .derived import (
-    _precip_period_text as _precip_period_text,
-)
-from .derived import (
-    _sunshine_factor as _sunshine_factor,
-)
-from .derived import (
-    _symbol_to_condition as _symbol_to_condition,
-)
-from .derived import (
-    compute_bundles as _compute_bundles,
-)
-from .derived import (
-    compute_current as _derived_compute_current,
-)
-from .derived import (
-    compute_derived as _derived_compute_derived,
-)
-from .derived import (
-    compute_ice as _compute_ice_data,
-)
-from .derived import (
-    compute_sunshine_hours_today as _derived_compute_sunshine_hours_today,
-)
-from .derived import (
-    compute_water as _compute_water_data,
-)
-from .derived import (
-    empty_fetch_result as _empty_fetch_result,
-)
-from .derived import (
-    fetch_error_log_decision as _fetch_error_log_decision,
-)
-from .derived import (
-    is_night as _derived_is_night,
-)
-from .derived import (
-    nearest_entry as _nearest_entry_func,
-)
-from .derived import (
-    resolve_fetch_update as _resolve_fetch_update,
-)
-from .derived import (
-    resolve_observation_options as _resolve_observation_options,
-)
-from .derived import (
-    resolve_warning_area_filter as _resolve_warning_area_filter,
-)
-from .formatting import (
-    CONDITION_SV,
-)
-from .formatting import (
-    _format_local_time as _format_local_time,
-)
-from .formatting import (
-    _relative_when_sv as _relative_when_sv,
-)
-from .formatting import (
-    _visibility_text as _visibility_text,
-)
-from .formatting import (
-    _wind_direction_sv as _wind_direction_sv,
+from .observation_helpers import (
+    apply_ice_cache_result,
+    apply_water_cache_result,
+    ice_cache_lookup,
+    ice_should_use_cached,
+    resolve_water_fetch_plan,
+    water_cache_lookup,
+    water_should_use_cached,
 )
 
 # Backward-compatible aliases for older imports/patch points.
-_compute_derived = compute_derived = _derived_compute_derived
-_compute_current = compute_current = _derived_compute_current
-_compute_sunshine_hours_today = compute_sunshine_hours_today = _derived_compute_sunshine_hours_today
+compute_derived = _compute_derived
+compute_current = _compute_current
+compute_sunshine_hours_today = _compute_sunshine_hours_today
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -182,16 +161,8 @@ def _is_night(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> bool:
-    """Night for *this forecast timestamp*.
-
-    Wrapper kept in coordinator for monkeypatch/test compatibility.
-    """
-    try:
-        return _derived_is_night(dt, hass, latitude=latitude, longitude=longitude)
-    except Exception as ex:  # noqa: BLE001
-        _LOGGER.debug("SMHI Local: sun calculation unavailable (%s)", ex)
-        hour = dt_util.as_local(dt).hour if dt is not None else dt_util.now().hour
-        return hour < 6 or hour >= 21
+    """Night for *this forecast timestamp* (compat wrapper for tests/patching)."""
+    return _module_is_night(dt, hass, latitude=latitude, longitude=longitude, logger=_LOGGER)
 
 
 def _is_night_compat(
@@ -202,11 +173,14 @@ def _is_night_compat(
     longitude: float | None = None,
 ) -> bool:
     """Call monkeypatch-friendly _is_night with optional coordinates."""
-    try:
-        return _is_night(dt, hass, latitude=latitude, longitude=longitude)
-    except TypeError:
-        return _is_night(dt, hass)
-
+    return _module_is_night_compat(
+        dt,
+        hass,
+        latitude=latitude,
+        longitude=longitude,
+        logger=_LOGGER,
+        is_night_func=_is_night,
+    )
 
 
 def _sunshine_hours_today(
@@ -218,18 +192,15 @@ def _sunshine_hours_today(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> dict[str, Any]:
-    """Estimate today's sunshine hours.
-
-    Wrapper kept in coordinator so tests can monkeypatch ``_is_night`` here.
-    """
-    return _derived_compute_sunshine_hours_today(
+    """Estimate today's sunshine hours (compat wrapper for tests/patching)."""
+    return _module_sunshine_hours_today(
         series,
         hass,
         strang_hours=strang_hours,
         strang_last_hour_end=strang_last_hour_end,
-        is_night_func=lambda dt, h=hass: _is_night_compat(
-            dt, h, latitude=latitude, longitude=longitude
-        ),
+        latitude=latitude,
+        longitude=longitude,
+        is_night_func=_is_night,
     )
 
 class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -632,63 +603,42 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         manual_id: str | None,
     ) -> dict[str, Any]:
         """Resolve nearest hydro/ocean station and latest readings."""
-        cache_key = _station_cache_key(lat, lon, source, manual_id)
-        cached = self._water_station_cache.get(cache_key) or {}
+        cache_key, cached = water_cache_lookup(
+            water_station_cache=self._water_station_cache,
+            lat=lat,
+            lon=lon,
+            source=source,
+            manual_id=manual_id,
+        )
 
-        # Optional sampling throttle for auto station selection. Manual station
-        # IDs are always fetched (explicit user choice).
         if manual_id is None:
             self._water_poll_counter += 1
             previous = (self._last_good or {}).get("water") if isinstance(self._last_good, dict) else None
-            if (
-                isinstance(previous, dict)
-                and any(previous.get(k) is not None for k in ("water_level", "water_temperature", "wave_height"))
-                and not _should_refresh_optional(previous, counter=self._water_poll_counter, interval=6)
-            ):
+            if water_should_use_cached(manual_id=manual_id, previous=previous, counter=self._water_poll_counter, interval=6):
                 return previous
 
-        fetch_source = source
-        station_key = manual_id
-        station_name = cached.get("water_station")
-        station_distance = cached.get("water_station_distance")
-
-        if not manual_id:
-            if source == WATER_SOURCE_AUTO:
-                resolved_source = cached.get("source")
-                if resolved_source in (WATER_SOURCE_HYDRO, WATER_SOURCE_OCEAN) and cached.get("station_id"):
-                    fetch_source = resolved_source
-                    station_key = cached.get("station_id")
-            elif cached.get("station_id"):
-                station_key = cached.get("station_id")
-
+        plan = resolve_water_fetch_plan(source=source, manual_id=manual_id, cached=cached)
         result = await _api_fetch_water(
             self.session,
             lat,
             lon,
-            fetch_source,
+            plan["fetch_source"],
             manual_id,
-            station_key=station_key,
-            station_name=station_name,
-            station_distance=station_distance,
+            station_key=plan["station_key"],
+            station_name=plan["station_name"],
+            station_distance=plan["station_distance"],
         )
 
-        changed = False
-        resolved_source = str(result.get("source") or fetch_source)
-        station_id = manual_id or result.get("station_id")
-        if station_id:
-            entry = {
-                "station_id": station_id,
-                "water_station": result.get("water_station"),
-                "water_station_distance": result.get("water_station_distance"),
-                "source": resolved_source,
-            }
-            changed = self._water_station_cache.get(cache_key) != entry
-            self._water_station_cache[cache_key] = entry
-            if not manual_id and source != resolved_source:
-                alias_key = _station_cache_key(lat, lon, resolved_source, None)
-                changed = changed or self._water_station_cache.get(alias_key) != entry
-                self._water_station_cache[alias_key] = entry
-        if changed:
+        if apply_water_cache_result(
+            water_station_cache=self._water_station_cache,
+            cache_key=cache_key,
+            lat=lat,
+            lon=lon,
+            source=source,
+            manual_id=manual_id,
+            result=result,
+            fetch_source=plan["fetch_source"],
+        ):
             await self.async_save_cache()
         return result
 
@@ -704,23 +654,17 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, lat: float, lon: float, manual_id: str | None
     ) -> dict[str, Any]:
         """Ice thickness from hydroobs (param 7); seasonal archive data."""
-        cache_key = _station_cache_key(lat, lon, "", manual_id)
-        cached = self._ice_station_cache.get(cache_key) or {}
+        cache_key, cached = ice_cache_lookup(
+            ice_station_cache=self._ice_station_cache,
+            lat=lat,
+            lon=lon,
+            manual_id=manual_id,
+        )
 
-        # Optional sampling throttle: manual IDs are always fetched.
         if manual_id is None:
             self._ice_poll_counter += 1
             previous = (self._last_good or {}).get("ice") if isinstance(self._last_good, dict) else None
-            if (
-                isinstance(previous, dict)
-                and previous.get("ice_thickness") is not None
-                and not _should_refresh_optional(
-                    previous,
-                    counter=self._ice_poll_counter,
-                    interval=6,
-                    has_value_key="ice_thickness",
-                )
-            ):
+            if ice_should_use_cached(manual_id=manual_id, previous=previous, counter=self._ice_poll_counter, interval=6):
                 return previous
 
         result = await _api_fetch_ice(
@@ -733,16 +677,13 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             station_distance=cached.get("ice_station_distance"),
         )
 
-        station_id = manual_id or result.get("station_id")
-        if station_id:
-            entry = {
-                "station_id": station_id,
-                "ice_station": result.get("ice_station"),
-                "ice_station_distance": result.get("ice_station_distance"),
-            }
-            if self._ice_station_cache.get(cache_key) != entry:
-                self._ice_station_cache[cache_key] = entry
-                await self.async_save_cache()
+        if apply_ice_cache_result(
+            ice_station_cache=self._ice_station_cache,
+            cache_key=cache_key,
+            manual_id=manual_id,
+            result=result,
+        ):
+            await self.async_save_cache()
         return result
 
     def ice_bundle(self) -> dict[str, Any]:
