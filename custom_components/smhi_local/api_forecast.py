@@ -61,7 +61,7 @@ async def async_fetch_strang_sunshine_today(
             "strang_sunshine_status": "error",
             "strang_last_hour_end": None,
         }
-    except Exception as ex:  # noqa: BLE001
+    except (ValueError, TypeError) as ex:
         logger.warning("SMHI STRÅNG sunshine failed: %s", ex)
         return {
             "strang_sunshine_today_hours": None,
@@ -167,7 +167,7 @@ async def async_fetch_snow1g(
         else:
             logger.debug("SMHI snow1g failed: %s", ex)
         return None
-    except Exception:  # noqa: BLE001
+    except (ValueError, TypeError, KeyError):
         logger.exception("SMHI snow1g unexpected error")
         return None
 
@@ -227,7 +227,7 @@ async def async_fetch_fire(
         if report_error:
             report_error("fire", f"{type(ex).__name__}: {ex}")
         return None
-    except Exception:  # noqa: BLE001
+    except (ValueError, TypeError, KeyError):
         logger.exception("SMHI fire unexpected error")
         return None
 
@@ -255,7 +255,7 @@ async def async_fetch_warnings(
         if report_error:
             report_error("warnings", f"{type(ex).__name__}: {ex}")
         return None
-    except Exception:  # noqa: BLE001
+    except (ValueError, TypeError, KeyError):
         logger.exception("SMHI warnings unexpected error")
         return None
 

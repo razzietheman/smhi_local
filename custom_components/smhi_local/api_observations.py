@@ -5,7 +5,7 @@ import logging
 import math
 from typing import Any
 
-from aiohttp import ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientSession, ClientTimeout
 from homeassistant.util import dt as dt_util
 
 from .const import HYDRO_BASE, OCEAN_BASE, WATER_SOURCE_HYDRO, WATER_SOURCE_OCEAN
@@ -38,7 +38,7 @@ async def _obs_station_periods(
                 _LOGGER.debug("SMHI station periods %s: HTTP %s", st_url, resp.status)
                 return []
             st = await resp.json()
-    except Exception as ex:  # noqa: BLE001
+    except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI station periods %s failed: %s", st_url, ex)
         return []
     return [p.get("key") for p in (st.get("period") or []) if p.get("key")]
@@ -66,7 +66,7 @@ async def _obs_nearest_station(
                 _LOGGER.warning("SMHI station list %s: HTTP %s", url, resp.status)
                 return None
             payload = await resp.json()
-    except Exception as ex:  # noqa: BLE001
+    except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI station list %s failed: %s", url, ex)
         return None
     stations = payload.get("station") or []
@@ -161,7 +161,7 @@ async def _obs_latest_value(
                 _LOGGER.debug("SMHI observation %s: HTTP %s", st_url, resp.status)
                 return None, None
             st = await resp.json()
-    except Exception as ex:  # noqa: BLE001
+    except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI observation %s failed: %s", st_url, ex)
         return None, None
     periods = [p.get("key") for p in (st.get("period") or []) if p.get("key")]
@@ -181,7 +181,7 @@ async def _obs_latest_value(
                     _LOGGER.debug("SMHI observation data %s: HTTP %s", data_url, resp.status)
                     continue
                 payload = await resp.json()
-        except Exception as ex:  # noqa: BLE001
+        except (TimeoutError, ClientError, ValueError, TypeError) as ex:
             _LOGGER.warning("SMHI observation data %s failed: %s", data_url, ex)
             continue
         values = payload.get("value") or []
@@ -378,7 +378,7 @@ async def async_fetch_ice(
                 out["ice_status"] = f"Senaste mätning {out['ice_observed_at']} ({thickness:g} cm)"
             else:
                 out["ice_status"] = "Ingen aktuell isdata"
-        except Exception:  # noqa: BLE001
+        except (TypeError, ValueError, OSError):
             out["ice_observed_at"] = str(date_ms)
             out["ice_status"] = "Isdata tillgänglig"
     elif thickness is not None:

@@ -216,3 +216,60 @@ def test_daily_forecast_uses_midday_representative_and_sums_precip():
     assert d["native_wind_speed"] == 6.0
     assert d["wind_bearing"] == 90
     assert d["native_wind_gust_speed"] == 9.0
+
+def test_water_sensor_enabled_shows_value_and_attrs():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def water_bundle(self):
+            return {
+                "water_level": 12.3,
+                "water_station": "Test",
+                "water_station_id": "99",
+                "water_source_label": "Sjö",
+                "water_station_distance": 4.2,
+            }
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_water_data": True, "water_source": "auto"}})()
+    desc = next(d for d in WATER_SENSOR_TYPES if d["key"] == "water_level")
+    sensor = SmhiWaterSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == 12.3
+    attrs = sensor.extra_state_attributes
+    assert attrs["station"] == "Test"
+    assert attrs["station_id"] == "99"
+    assert attrs["källa"] == "Sjö"
+
+
+def test_ice_sensor_enabled_shows_value_and_attrs():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def ice_bundle(self):
+            return {"ice_thickness": 30, "ice_station": "Is", "ice_station_id": "7", "ice_station_distance": 1.0, "ice_status": "ok"}
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_ice_data": True}})()
+    desc = next(d for d in ICE_SENSOR_TYPES if d["key"] == "ice_thickness")
+    sensor = SmhiIceSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.native_value == 30
+    attrs = sensor.extra_state_attributes
+    assert attrs["station"] == "Is"
+    assert attrs["status"] == "ok"
+
+
+def test_field_sensor_native_value_from_coordinator_bundle():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def bundle_for(self, bundle):
+            assert bundle == "current"
+            return {"air_temperature": 7.5}
+
+    entry = type("Entry", (), {"entry_id": "abc"})()
+    desc = next(d for d in SENSOR_TYPES if d["key"] == "air_temperature")
+    sensor = SmhiFieldSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == 7.5

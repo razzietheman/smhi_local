@@ -23,8 +23,7 @@ jobs:
           pip install -r requirements_test.txt
       - name: Ruff
         run: ruff check .
-      - name: Mypy (stepwise, non-blocking)
-        continue-on-error: true
+      - name: Mypy
         run: python -m mypy
       - name: Pytest (coverage)
         run: python -m pytest -q --cov=custom_components/smhi_local --cov-report=term-missing --cov-report=xml --cov-fail-under=60
