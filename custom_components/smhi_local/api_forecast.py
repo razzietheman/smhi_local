@@ -72,7 +72,7 @@ async def async_fetch_strang_sunshine_today(
     # Index rows by UTC hour start. Walk hour-by-hour and stop at the
     # first missing completed hour after data has started, so gaps are filled
     # by the forecast remainder instead of being silently dropped.
-    by_hour: dict = {}
+    by_hour: dict[datetime, float] = {}
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, dict):
@@ -83,8 +83,11 @@ async def async_fetch_strang_sunshine_today(
                 continue
             if dt_util.as_local(dt).date() != now_local.date():
                 continue
+            raw_val = row.get("value")
+            if raw_val is None:
+                continue
             try:
-                val = float(row.get("value"))
+                val = float(raw_val)
             except (TypeError, ValueError):
                 continue
             if 0 <= val <= 60:

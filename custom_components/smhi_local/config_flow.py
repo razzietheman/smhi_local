@@ -7,7 +7,10 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_NAME
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
+try:
+    from homeassistant.config_entries import ConfigFlowResult
+except Exception:  # pragma: no cover
+    from homeassistant.data_entry_flow import FlowResult as ConfigFlowResult
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -35,7 +38,7 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manual lat/lon or use home zone defaults."""
         errors: dict[str, str] = {}
 
@@ -82,7 +85,7 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle reconfiguration of an existing entry."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
@@ -162,7 +165,7 @@ class SmhiLocalOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage options."""
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)

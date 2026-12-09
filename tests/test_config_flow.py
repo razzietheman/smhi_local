@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import asyncio
 
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
 from custom_components.smhi_local.config_flow import (
     SmhiLocalConfigFlow,
     SmhiLocalOptionsFlow,
@@ -14,6 +18,7 @@ from custom_components.smhi_local.const import (
     CONF_WARNING_AREA,
     DEFAULT_NAME,
     DEFAULT_UPDATE_INTERVAL,
+    DOMAIN,
 )
 
 
@@ -33,9 +38,23 @@ class ConfigEntries:
     def __init__(self, entry):
         self.entry = entry
         self.flow = _FlowManager()
+        self._entries = [entry]
 
     def async_get_entry(self, entry_id):
         return self.entry if entry_id == "entry-1" else None
+
+    def async_entries(self, domain=None, include_ignore=True, include_disabled=True):
+        if domain is None:
+            return list(self._entries)
+        return [e for e in self._entries if getattr(e, "domain", domain) == domain]
+
+    def async_entry_for_domain_unique_id(self, domain, unique_id, *args, **kwargs):
+        for entry in self._entries:
+            if getattr(entry, "domain", None) not in (None, domain):
+                continue
+            if getattr(entry, "unique_id", None) == unique_id:
+                return entry
+        return None
 
     def async_update_entry(self, entry_obj, **kwargs):
         for key, value in kwargs.items():
@@ -48,24 +67,34 @@ class Hass:
         self.config_entries = ConfigEntries(entry)
 
 
-def test_user_step_creates_entry_with_sensible_defaults():
-    flow = object.__new__(SmhiLocalConfigFlow)
-    flow.hass = Hass(Entry({}))
-    flow.context = {}
+async def test_user_step_creates_entry_with_sensible_defaults(hass: HomeAssistant):
+    hass.config.latitude = 58.39
+    hass.config.longitude = 13.84
 
-    result = asyncio.run(
-        flow.async_step_user(
-            {"latitude": 58.3912, "longitude": 13.8451, "name": ""}
-        )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_USER},
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+    created = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"latitude": 58.3912, "longitude": 13.8451, "name": ""},
     )
 
-    assert result["title"] == DEFAULT_NAME
-    assert result["data"]["latitude"] == 58.3912
-    assert result["options"][CONF_UPDATE_INTERVAL] == DEFAULT_UPDATE_INTERVAL
-    assert result["options"][CONF_WARNING_AREA] == ""
-    assert result["options"][CONF_ENABLE_WATER] is False
-    assert result["options"][CONF_ENABLE_ICE] is False
-    assert flow.unique_id == "smhi_58.391_13.845"
+    assert created["type"] == FlowResultType.CREATE_ENTRY
+    assert created["title"] == DEFAULT_NAME
+    assert created["data"]["latitude"] == 58.3912
+    assert created["data"]["longitude"] == 13.8451
+    assert created["options"][CONF_UPDATE_INTERVAL] == DEFAULT_UPDATE_INTERVAL
+    assert created["options"][CONF_WARNING_AREA] == ""
+    assert created["options"][CONF_ENABLE_WATER] is False
+    assert created["options"][CONF_ENABLE_ICE] is False
+
+    entries = hass.config_entries.async_entries(DOMAIN)
+    assert len(entries) == 1
+    assert entries[0].unique_id == "smhi_58.391_13.845"
 
 
 def _set_config_entry(flow, entry):

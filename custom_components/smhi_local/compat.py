@@ -63,3 +63,4 @@ from .wrappers import (  # noqa: F401
 _compute_derived = compute_derived
 _compute_current = compute_current
 _compute_sunshine_hours_today = compute_sunshine_hours_today
+_derived_compute_sunshine_hours_today = compute_sunshine_hours_today

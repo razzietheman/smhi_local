@@ -108,12 +108,14 @@ def _compute_fire(data: dict[str, Any], *, fwi_index_sv: dict[int, str], grassfi
     """Compute fire weather indices."""
     fire = data.get("fire") or {}
     d = dict(fire.get("data") or {})
+    fwi_raw = d.get("fwiindex")
     try:
-        idx = int(float(d.get("fwiindex")))
+        idx = int(float(fwi_raw)) if fwi_raw is not None else -1
     except (TypeError, ValueError):
         idx = -1
+    grass_raw = d.get("grassfire")
     try:
-        gf = int(float(d.get("grassfire")))
+        gf = int(float(grass_raw)) if grass_raw is not None else -1
     except (TypeError, ValueError):
         gf = -1
     d["fwi_index_sv"] = fwi_index_sv.get(idx, f"Okänd ({idx})")
