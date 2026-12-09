@@ -342,3 +342,36 @@ def test_derived_sensor_native_value():
     desc = next(d for d in DERIVED_SENSOR_TYPES if d["key"] == "sunshine_hours_today")
     sensor = SmhiDerivedSensor(_Coord(), entry, "SMHI", desc)
     assert sensor.native_value == 4.5
+
+def test_water_sensor_disabled_shows_disabled_value_and_no_unit():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def water_bundle(self):
+            return {"water_level": 999}
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_water_data": False, "water_source": "auto"}})()
+    desc = next(d for d in WATER_SENSOR_TYPES if d["key"] == "water_level")
+    sensor = SmhiWaterSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == DISABLED_VALUE
+    assert sensor.native_unit_of_measurement is None
+    assert sensor.extra_state_attributes == {"enabled": False, "status": DISABLED_VALUE}
+
+
+def test_ice_sensor_disabled_shows_disabled_value_and_no_unit():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def ice_bundle(self):
+            return {"ice_thickness": 10}
+
+    entry = type("Entry", (), {"entry_id": "abc", "options": {"enable_ice_data": False}})()
+    desc = next(d for d in ICE_SENSOR_TYPES if d["key"] == "ice_thickness")
+    sensor = SmhiIceSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == DISABLED_VALUE
+    assert sensor.native_unit_of_measurement is None
+    assert sensor.extra_state_attributes == {"enabled": False, "status": DISABLED_VALUE}

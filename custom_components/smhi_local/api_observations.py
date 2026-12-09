@@ -41,7 +41,18 @@ async def _obs_station_periods(
     except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI station periods %s failed: %s", st_url, ex)
         return []
-    return [p.get("key") for p in (st.get("period") or []) if p.get("key")]
+    if not isinstance(st, dict):
+        return []
+    periods = st.get("period") or []
+    if not isinstance(periods, list):
+        return []
+    keys: list[str] = []
+    for period in periods:
+        if isinstance(period, dict):
+            key = period.get("key")
+            if key:
+                keys.append(str(key))
+    return keys
 
 
 async def _obs_nearest_station(
@@ -69,22 +80,28 @@ async def _obs_nearest_station(
     except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI station list %s failed: %s", url, ex)
         return None
+    if not isinstance(payload, dict):
+        return None
     stations = payload.get("station") or []
+    if not isinstance(stations, list):
+        return None
     if manual_id:
         mid = str(manual_id).strip()
         for s in stations:
+            if not isinstance(s, dict):
+                continue
             if str(s.get("key")) == mid or str(s.get("id")) == mid:
-                s = dict(s)
+                chosen = dict(s)
                 try:
-                    s["_distance_km"] = round(
+                    chosen["_distance_km"] = round(
                         _haversine_km(
-                            lat, lon, float(s["latitude"]), float(s["longitude"])
+                            lat, lon, float(chosen["latitude"]), float(chosen["longitude"])
                         ),
                         1,
                     )
                 except (KeyError, TypeError, ValueError):
-                    s["_distance_km"] = None
-                return s
+                    chosen["_distance_km"] = None
+                return chosen
         # Never silently substitute another station for an explicit user choice.
         _LOGGER.warning(
             "SMHI station ID %s not found for parameter %s at %s", mid, parameter, base
@@ -93,6 +110,8 @@ async def _obs_nearest_station(
 
     candidates: list[tuple[float, dict[str, Any]]] = []
     for s in stations:
+        if not isinstance(s, dict):
+            continue
         # Keep active stations; also keep those without active flag
         if s.get("active") is False:
             continue
@@ -106,6 +125,8 @@ async def _obs_nearest_station(
     if not candidates:
         # last resort: include inactive (archive-only networks)
         for s in stations:
+            if not isinstance(s, dict):
+                continue
             try:
                 slat = float(s["latitude"])
                 slon = float(s["longitude"])
@@ -164,7 +185,16 @@ async def _obs_latest_value(
     except (TimeoutError, ClientError, ValueError, TypeError) as ex:
         _LOGGER.warning("SMHI observation %s failed: %s", st_url, ex)
         return None, None
-    periods = [p.get("key") for p in (st.get("period") or []) if p.get("key")]
+    if not isinstance(st, dict):
+        return None, None
+    periods_raw = st.get("period") or []
+    periods = []
+    if isinstance(periods_raw, list):
+        for period in periods_raw:
+            if isinstance(period, dict):
+                key = period.get("key")
+                if key:
+                    periods.append(str(key))
     order = ["latest-hour", "latest-day", "latest-months"]
     if allow_archive:
         order.append("corrected-archive")
@@ -184,10 +214,14 @@ async def _obs_latest_value(
         except (TimeoutError, ClientError, ValueError, TypeError) as ex:
             _LOGGER.warning("SMHI observation data %s failed: %s", data_url, ex)
             continue
+        if not isinstance(payload, dict):
+            continue
         values = payload.get("value") or []
-        if not values:
+        if not isinstance(values, list) or not values:
             continue
         last = values[-1]
+        if not isinstance(last, dict):
+            continue
         try:
             val = float(last.get("value"))
         except (TypeError, ValueError):
@@ -291,7 +325,7 @@ async def async_fetch_water(
             )
             if st_t:
                 temp, _ = await _obs_latest_value(
-                    session, OCEAN_BASE, 5, str(st_t.get("key"))
+                    session, OCEAN_BASE, 5, str(st_t.get("key")), allow_archive=True
                 )
         wave, _ = await _obs_latest_value(session, OCEAN_BASE, 1, key)
         if wave is None:

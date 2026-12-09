@@ -71,6 +71,7 @@ async def async_collect_layers(
         except (ClientError, TimeoutError) as ex:
             report_error("water", f"{type(ex).__name__}: {ex}")
         except (ValueError, TypeError, KeyError) as ex:
+            report_error("water", f"{type(ex).__name__}: {ex}")
             logger.warning("SMHI water observations failed: %s", ex)
         return None
 
@@ -82,6 +83,7 @@ async def async_collect_layers(
         except (ClientError, TimeoutError) as ex:
             report_error("ice", f"{type(ex).__name__}: {ex}")
         except (ValueError, TypeError, KeyError) as ex:
+            report_error("ice", f"{type(ex).__name__}: {ex}")
             logger.warning("SMHI ice observations failed: %s", ex)
         return None
 

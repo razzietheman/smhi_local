@@ -147,3 +147,58 @@ def test_async_fetch_ice_handles_bad_date():
     # bad date is ignored by parser -> no observed_at, but thickness still returned
     assert result["ice_thickness"] == 25.0
     assert result["ice_status"] == "Istjocklek 25 cm"
+
+
+def test_async_fetch_ice_handles_bad_date_formatting(monkeypatch):
+    session = _Session([
+        _Resp(200, {"period": [{"key": "corrected-archive"}]}),
+        _Resp(200, {"value": [{"value": "25", "date": 1710000000000}]}),
+    ])
+
+    def _boom(_ts):
+        raise ValueError("bad timestamp")
+
+    monkeypatch.setattr(obs.dt_util, "utc_from_timestamp", _boom)
+    result = asyncio.run(obs.async_fetch_ice(session, 58.39, 13.84, manual_id="77"))
+    assert result["ice_thickness"] == 25.0
+    assert result["ice_observed_at"] == "1710000000000"
+    assert result["ice_status"] == "Isdata tillgänglig"
+
+
+def test_obs_latest_value_handles_non_dict_payload_and_bad_values():
+    session = _Session([
+        _Resp(200, {"period": [{"key": "latest-day"}]}),
+        _Resp(200, {"value": "not-a-list"}),
+    ])
+    val, date_ms = asyncio.run(obs._obs_latest_value(session, "https://hydro", 3, "1"))
+    assert (val, date_ms) == (None, None)
+
+
+def test_obs_nearest_station_http_error_returns_none():
+    session = _Session([_Resp(500, {})])
+    assert asyncio.run(obs._obs_nearest_station(session, "https://hydro", 3, 58.39, 13.84)) is None
+
+def test_obs_nearest_station_handles_bad_payload_shapes():
+    session = _Session([_Resp(200, {"station": "bad"})])
+    assert asyncio.run(obs._obs_nearest_station(session, "https://hydro", 3, 58.39, 13.84)) is None
+
+
+def test_obs_station_periods_handles_bad_shapes():
+    session = _Session([_Resp(200, {"period": "bad"})])
+    assert asyncio.run(obs._obs_station_periods(session, "https://hydro", 3, "1")) == []
+
+
+def test_obs_latest_value_handles_non_dict_station_meta():
+    session = _Session([_Resp(200, ["bad"])])
+    val, date_ms = asyncio.run(obs._obs_latest_value(session, "https://hydro", 3, "1"))
+    assert (val, date_ms) == (None, None)
+
+
+def test_async_fetch_water_returns_empty_when_no_station_found():
+    # auto: hydro station lookup + ocean station lookup both empty
+    session = _Session([_Resp(200, {"station": []}), _Resp(200, {"station": []})])
+    result = asyncio.run(obs.async_fetch_water(session, 58.39, 13.84, "auto", manual_id=None))
+    assert result["water_level"] is None
+    assert result["water_temperature"] is None
+    assert result["water_station"] is None
+    assert result["source"] == "auto"
