@@ -13,5 +13,8 @@
   "loggers": ["custom_components.smhi_local"],
   "quality_scale": "custom",
   "requirements": [],
+  "categories": [
+    "weather_alerts"
+  ],
   "version": "1.6.6"
 }
