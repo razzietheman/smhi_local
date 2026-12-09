@@ -273,3 +273,72 @@ def test_field_sensor_native_value_from_coordinator_bundle():
     sensor = SmhiFieldSensor(_Coord(), entry, "SMHI", desc)
     assert sensor.available is True
     assert sensor.native_value == 7.5
+
+def test_status_sensor_values_and_attrs():
+    class _Coord:
+        data_is_stale = True
+        last_update_success = True
+        data = {}
+        def status_bundle(self):
+            return {
+                "data_status": "Stale (45 min)",
+                "data_status_last_success": "2026-01-01 12:00",
+                "data_status_last_success_iso": "2026-01-01T11:00:00+00:00",
+                "data_status_fetched_at": "2026-01-01 12:30",
+                "data_status_fetched_at_iso": "2026-01-01T11:30:00+00:00",
+                "data_status_age_minutes": 45,
+                "data_status_ttl_minutes": 30,
+            }
+
+    entry = type("Entry", (), {"entry_id": "abc"})()
+    desc = next(d for d in DATA_STATUS_SENSOR_TYPES if d["key"] == "data_status")
+    sensor = SmhiStatusSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.available is True
+    assert sensor.native_value == "Stale (45 min)"
+    attrs = sensor.extra_state_attributes
+    assert attrs["age_minutes"] == 45
+    assert attrs["ttl_minutes"] == 30
+
+
+def test_meta_fire_warning_sensor_values():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def meta_bundle(self):
+            return {"forecast_reference_time": "2026-01-01T10:00:00Z"}
+        def fire_bundle(self):
+            return {"fwiindex": 3.2, "fwi_index_sv": "Låg"}
+        def warnings_bundle(self):
+            return {"warnings_count": 1, "warnings_summary": "Gult: Vind"}
+
+    entry = type("Entry", (), {"entry_id": "abc"})()
+    from custom_components.smhi_local.const import FIRE_SENSOR_TYPES, META_SENSOR_TYPES, WARNING_SENSOR_TYPES
+    from custom_components.smhi_local.sensor import SmhiFireSensor, SmhiMetaSensor, SmhiWarningSensor
+
+    meta = SmhiMetaSensor(_Coord(), entry, "SMHI", next(d for d in META_SENSOR_TYPES if d["key"] == "forecast_reference_time"))
+    assert meta.native_value == "2026-01-01T10:00:00Z"
+
+    fire = SmhiFireSensor(_Coord(), entry, "SMHI", next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwiindex"))
+    assert fire.native_value == 3.2
+    fire_sv = SmhiFireSensor(_Coord(), entry, "SMHI", next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwi_index_sv"))
+    assert fire_sv.native_value == "Låg"
+
+    warn = SmhiWarningSensor(_Coord(), entry, "SMHI", next(d for d in WARNING_SENSOR_TYPES if d["key"] == "warnings_count"))
+    assert warn.native_value == 1
+
+
+def test_derived_sensor_native_value():
+    class _Coord:
+        data_is_stale = False
+        last_update_success = True
+        data = {}
+        def derived_bundle(self):
+            return {"snow_depth": 12}
+
+    entry = type("Entry", (), {"entry_id": "abc"})()
+    from custom_components.smhi_local.const import DERIVED_SENSOR_TYPES
+    from custom_components.smhi_local.sensor import SmhiDerivedSensor
+    desc = next(d for d in DERIVED_SENSOR_TYPES if d["key"] == "snow_depth")
+    sensor = SmhiDerivedSensor(_Coord(), entry, "SMHI", desc)
+    assert sensor.native_value == 12

@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 try:
     from homeassistant.helpers.entity import EntityCategory as EntityCategory
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     from enum import StrEnum
 
     class EntityCategory(StrEnum):  # type: ignore[no-redef]

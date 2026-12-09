@@ -256,11 +256,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Restore last_good + cloud holds from disk (survives HA restart)."""
         try:
             data = await self._store.async_load()
-        except (OSError, ValueError, TypeError) as err:
+        except (OSError, ValueError, TypeError, RuntimeError) as err:
             _LOGGER.warning("SMHI Local: could not load persistent cache (%s)", err)
-            return
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("SMHI Local: unexpected error loading persistent cache")
             return
         state = _restore_cache_state(data)
         last_good = state.get("last_good")
@@ -319,10 +316,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 await self._store.async_save(payload)
             _LOGGER.debug("SMHI Local: persistent cache save scheduled")
-        except (OSError, ValueError, TypeError) as err:
+        except (OSError, ValueError, TypeError, RuntimeError) as err:
             _LOGGER.warning("SMHI Local: could not save persistent cache (%s)", err)
-        except Exception:  # noqa: BLE001
-            _LOGGER.exception("SMHI Local: unexpected error saving persistent cache")
 
     def _report_fetch_error(self, layer: str, reason: str) -> None:
         """Log a fetch failure concisely, throttled per data layer."""

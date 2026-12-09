@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 _ha_async_redact_data: Callable[[dict[str, Any], set[str]], dict[str, Any]] | None
 try:
     from homeassistant.components.diagnostics import async_redact_data as _ha_async_redact_data
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     _ha_async_redact_data = None
 
 

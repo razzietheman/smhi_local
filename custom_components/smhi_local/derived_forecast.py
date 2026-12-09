@@ -589,14 +589,14 @@ def is_night(
 
             loc = LocationInfo(latitude=float(latitude), longitude=float(longitude))
             return elevation(loc.observer, when) <= 0
-        except Exception:  # noqa: BLE001
+        except (ImportError, TypeError, ValueError, AttributeError, RuntimeError, KeyError):
             pass
 
     try:
         from homeassistant.helpers.sun import is_up  # HA core dependency
 
         return not is_up(hass, when)
-    except Exception:  # noqa: BLE001
+    except (ImportError, TypeError, ValueError, AttributeError, RuntimeError, KeyError):
         pass
 
     hour = dt_util.as_local(dt).hour

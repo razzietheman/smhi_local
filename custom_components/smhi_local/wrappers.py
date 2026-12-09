@@ -34,15 +34,9 @@ def is_night(
     """Night for *this forecast timestamp* (compat wrapper for tests/patching)."""
     try:
         return _derived_is_night(dt, hass, latitude=latitude, longitude=longitude)
-    except (TypeError, ValueError, AttributeError, ImportError, RuntimeError) as ex:
+    except (TypeError, ValueError, AttributeError, ImportError, RuntimeError, KeyError) as ex:
         if logger is not None:
             logger.debug("SMHI Local: sun calculation unavailable (%s)", ex)
-        hour = dt_util.as_local(dt).hour if dt is not None else dt_util.now().hour
-        return hour < 6 or hour >= 21
-    except Exception as ex:  # noqa: BLE001
-        # Keep a last-resort fallback for unexpected runtime issues.
-        if logger is not None:
-            logger.debug("SMHI Local: sun calculation unavailable (unexpected: %s)", ex)
         hour = dt_util.as_local(dt).hour if dt is not None else dt_util.now().hour
         return hour < 6 or hour >= 21
 

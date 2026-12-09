@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 else:
     try:
         from homeassistant.config_entries import ConfigFlowResult
-    except Exception:  # pragma: no cover
+    except ImportError:  # pragma: no cover
         from homeassistant.data_entry_flow import FlowResult as ConfigFlowResult
 from homeassistant.helpers import config_validation as cv
 

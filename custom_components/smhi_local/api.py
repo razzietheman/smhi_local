@@ -70,8 +70,8 @@ async def async_collect_layers(
             return await fetch_water(lat, lon, water_source, water_station_id)
         except (ClientError, TimeoutError) as ex:
             report_error("water", f"{type(ex).__name__}: {ex}")
-        except Exception:  # noqa: BLE001
-            logger.exception("SMHI water observations failed")
+        except (ValueError, TypeError, KeyError) as ex:
+            logger.warning("SMHI water observations failed: %s", ex)
         return None
 
     async def _ice_task() -> dict[str, Any] | None:
@@ -81,8 +81,8 @@ async def async_collect_layers(
             return await fetch_ice(lat, lon, ice_station_id)
         except (ClientError, TimeoutError) as ex:
             report_error("ice", f"{type(ex).__name__}: {ex}")
-        except Exception:  # noqa: BLE001
-            logger.exception("SMHI ice observations failed")
+        except (ValueError, TypeError, KeyError) as ex:
+            logger.warning("SMHI ice observations failed: %s", ex)
         return None
 
     snow_task = asyncio.create_task(fetch_snow1g(url))
