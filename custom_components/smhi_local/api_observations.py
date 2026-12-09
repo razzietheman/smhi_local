@@ -222,13 +222,17 @@ async def _obs_latest_value(
         last = values[-1]
         if not isinstance(last, dict):
             continue
+        raw_val = last.get("value")
+        if raw_val is None:
+            continue
         try:
-            val = float(last.get("value"))
+            val = float(raw_val)
         except (TypeError, ValueError):
             continue
-        date_ms = last.get("date")
+        raw_date = last.get("date")
+        date_ms: int | None
         try:
-            date_ms = int(date_ms) if date_ms is not None else None
+            date_ms = int(raw_date) if raw_date is not None else None
         except (TypeError, ValueError):
             date_ms = None
         return val, date_ms
