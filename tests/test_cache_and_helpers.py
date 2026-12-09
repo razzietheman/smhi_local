@@ -270,6 +270,48 @@ def test_station_cache_helpers_available_from_cache_domain():
     )
     assert changed is True
 
+def test_observation_helpers_is_compat_wrapper_for_cache_domain():
+    # Compatibility: old import path should expose same functions.
+    names = [
+        "apply_ice_cache_result",
+        "apply_water_cache_result",
+        "ice_cache_lookup",
+        "ice_should_use_cached",
+        "resolve_water_fetch_plan",
+        "should_refresh_optional",
+        "station_cache_key",
+        "water_cache_lookup",
+        "water_should_use_cached",
+    ]
+    for name in names:
+        assert getattr(obs, name) is getattr(cache, name)
+
+
+def test_station_cache_result_noop_when_no_station_id():
+    water_cache: dict = {}
+    changed = cache.apply_water_cache_result(
+        water_station_cache=water_cache,
+        cache_key="k",
+        lat=58.39,
+        lon=13.84,
+        source="auto",
+        manual_id=None,
+        result={"water_station": "X", "water_station_distance": 1.0, "source": "hydro"},
+        fetch_source="auto",
+    )
+    assert changed is False
+    assert water_cache == {}
+
+    ice_cache: dict = {}
+    changed_ice = cache.apply_ice_cache_result(
+        ice_station_cache=ice_cache,
+        cache_key="k",
+        manual_id=None,
+        result={"ice_station": "X", "ice_station_distance": 1.0},
+    )
+    assert changed_ice is False
+    assert ice_cache == {}
+
 
 def test_ice_cache_lookup_change_and_throttle():
     station_cache: dict = {}

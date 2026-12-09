@@ -28,7 +28,11 @@ _SYMBOL_PRECIP = {
 }
 
 
-def _data_is_stale(data: dict[str, Any] | None) -> bool:
+def _data_is_stale(
+    data: dict[str, Any] | None,
+    *,
+    max_age_minutes: int = CACHE_MAX_AGE_MINUTES,
+) -> bool:
     """True when no forecast exists or the last successful fetch is too old."""
     if not data or not data.get("timeSeries"):
         return True
@@ -42,7 +46,7 @@ def _data_is_stale(data: dict[str, Any] | None) -> bool:
         age = (dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds()
     except (TypeError, ValueError, OverflowError):
         return True
-    return age > CACHE_MAX_AGE_MINUTES * 60
+    return age > max_age_minutes * 60
 
 def _cache_age_minutes(data: dict[str, Any] | None) -> int | None:
     """Age of the last successful forecast fetch, in whole minutes."""
@@ -134,7 +138,7 @@ def compute_status(
     """Compute data status, age and original success timestamps."""
     if not data.get("timeSeries"):
         status = data_status_none
-    elif _data_is_stale(data):
+    elif _data_is_stale(data, max_age_minutes=cache_max_age_minutes):
         status = data_status_stale
     else:
         status = data_status_current
