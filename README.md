@@ -4,7 +4,7 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-> **Status:** 1.6.6 (lokal release, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+> **Status:** 1.6.7 (lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
 
 ---
 
@@ -126,23 +126,23 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
-## Nytt i 1.6.6
+## Nytt i 1.6.7
 
-**Fokus:** intern koduppstädning/refaktorering för läsbarhet och underhåll (ingen avsiktlig ändring av prognoslogik).
+**Fokus:** säker intern kodstädning/refaktorering för tydligare domängränser och underhållbarhet (ingen avsiktlig ändring av prognoslogik eller användarsynligt beteende).
 
-- **Coordinatorn polerad:** duplicerad vatten/is-cache/throttle-logik samlad i en intern hjälpfunktion, vilket minskar risken för regressionsfel.
-- **Compat-wrapperlogik flyttad:** wrapperlogik för `is_night`/sunshine flyttad till `wrappers.py` (med `wrapper.py` som alias) så `coordinator.py` är mer fokuserad på orkestrering.
-- **`derived.py` uppdelad i domäner:** implementationen delades upp i `derived_forecast.py`, `derived_warnings.py` och `derived_status.py`, medan `derived.py` behålls som bakåtkompatibel facade.
-- **`api.py` uppdelad i domäner:** observations/stationsanrop flyttade till `api_observations.py` och forecast/analys-anrop (snow1g/fire/warnings/STRÅNG) till `api_forecast.py`; `api.py` fungerar som stabil facade/orkestrering.
-- **Cache-robusthet:** station/cloud-cache återställs inte längre från en sparad cache som hör till en annan plats.
-- **Tester:** regressionstest tillagt för att säkerställa att cache från annan plats inte läcker in.
+- **Cache-domän tydligare:** logiken för att ignorera återställd cache vid annan plats flyttades till `cache.py` (`guard_restored_cache_state`), och coordinatorn använder den domänfunktionen.
+- **Station-cache för vatten/is i rätt domän:** branch-logik för cache-lookup/throttle/fetch-plan/cache-uppdatering (vatten/is) flyttades till `cache.py`; `observation_helpers.py` finns kvar som kompatibilitets-wrapper.
+- **Konsekvensfix i statuslogik:** `derived_status.py` använder nu inskickat `cache_max_age_minutes` även när “gammal data” bedöms (ingen avsedd beteendeförändring med standardvärden).
+- **Säkrare API-hantering (små förbättringar):** snävare felhantering, tydligare payload-/typkontroller och konsekvent archive-fallback för havsvåg i relevanta fall.
+- **Tester utökade:** fler tester för cache-guard/restore, station-cache-brancher, wrapper-kompatibilitet och API/observations-felvägar.
+- **Kompatibilitet:** befintliga importvägar/facader och test-/monkeypatch-kompatibilitet behålls.
 
-### Verifiering (1.6.6)
+### Verifiering (1.6.7)
 
 - `python3 -m ruff check .` → **All checks passed!**
-- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin saknas i miljön)
-- Full testsuite med Home Assistant-beroenden körs i CI (miljön här saknar `homeassistant` installerat).
-- Manifest/test/README synkade till **1.6.6**
+- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py tests/test_api.py` → **18 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin saknas i miljön)
+- Full `pytest`-svit och `mypy` körs i CI (miljön här saknar `homeassistant`/`mypy` installerat lokalt).
+- Manifest/test/README synkade till **1.6.7**
 ---
 
 ## Utveckling och kvalitet
@@ -166,7 +166,7 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
-> **Status:** 1.6.6 (local release, not pushed) · Minimum Home Assistant: **2024.11.0**.
+> **Status:** 1.6.7 (locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
 
 ---
 
@@ -288,23 +288,23 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
-## What’s new in 1.6.6
+## What’s new in 1.6.7
 
-**Focus:** internal code cleanup/refactoring for readability and maintainability (no intended forecast-logic behavior change).
+**Focus:** safe internal cleanup/refactoring for clearer domain boundaries and maintainability (no intended forecast-logic or user-visible behavior change).
 
-- **Coordinator polished:** duplicated water/ice cache/throttle logic was consolidated into a small internal helper, reducing regression risk.
-- **Compat wrapper logic moved:** `is_night`/sunshine wrapper logic moved to `wrappers.py` (with `wrapper.py` as an alias) so `coordinator.py` stays focused on orchestration.
-- **`derived.py` split by domain:** implementation split into `derived_forecast.py`, `derived_warnings.py`, and `derived_status.py`, while `derived.py` remains as a backward-compatible facade.
-- **`api.py` split by domain:** observation/station calls moved to `api_observations.py` and forecast/analysis calls (snow1g/fire/warnings/STRÅNG) to `api_forecast.py`; `api.py` is now a stable facade/orchestration layer.
-- **Cache robustness:** station/cloud cache is no longer restored from a saved cache that belongs to a different location.
-- **Tests:** added a regression test to ensure cache from another location does not leak in.
+- **Clearer cache domain ownership:** the “ignore restored cache from a different location” logic was moved to `cache.py` (`guard_restored_cache_state`), and the coordinator now uses that domain function.
+- **Water/ice station-cache logic moved to the right domain:** cache lookup/throttle/fetch-plan/cache-update branch logic for water/ice moved to `cache.py`; `observation_helpers.py` remains as a compatibility wrapper.
+- **Status logic consistency fix:** `derived_status.py` now uses the provided `cache_max_age_minutes` value when evaluating staleness as well (no intended behavior change with default values).
+- **Safer API handling (small improvements):** narrower error handling, clearer payload/type guards, and consistent archive fallback for ocean-wave data in relevant cases.
+- **Tests expanded:** more tests for cache guard/restore, station-cache branches, wrapper compatibility, and API/observation error paths.
+- **Compatibility:** existing import paths/facades and test/monkeypatch compatibility are preserved.
 
-### Verification (1.6.6)
+### Verification (1.6.7)
 
 - `python3 -m ruff check .` → **All checks passed!**
-- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py` → **9 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin missing in environment)
-- The full Home Assistant-dependent test suite runs in CI (this environment does not have `homeassistant` installed).
-- Manifest/test/README synced to **1.6.6**
+- `TZ=UTC python3 -m pytest -q tests/test_cache_and_helpers.py tests/test_api.py` → **18 passed, 1 warning** (`PytestConfigWarning: Unknown config option: asyncio_mode`, plugin missing in environment)
+- The full `pytest` suite and `mypy` run in CI (this environment does not have `homeassistant`/`mypy` installed locally).
+- Manifest/test/README synced to **1.6.7**
 ---
 
 ## Development and quality
