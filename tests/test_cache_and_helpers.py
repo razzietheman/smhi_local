@@ -105,6 +105,48 @@ def test_build_cache_payload_skips_empty_and_strips_bundles():
     assert payload["last_good"]["timeSeries"] == [1]
     assert payload["water_station_cache"] == {"a": {"station_id": "1"}}
 
+def test_guard_restored_cache_state_ignores_other_location():
+    state = {
+        "last_good": {"timeSeries": [1], "latitude": 58.39, "longitude": 13.84},
+        "last_cloud_base": 100.0,
+        "last_cloud_top": 200.0,
+        "water_station_cache": {"k": {"station_id": "1"}},
+        "ice_station_cache": {"k": {"station_id": "2"}},
+        "saved_at": "t",
+    }
+    cleared, ignored = cache.guard_restored_cache_state(state, current_lat=59.33, current_lon=18.07)
+    assert ignored == {"lat": 58.39, "lon": 13.84}
+    assert cleared["last_good"] is None
+    assert cleared["last_cloud_base"] is None
+    assert cleared["last_cloud_top"] is None
+    assert cleared["water_station_cache"] == {}
+    assert cleared["ice_station_cache"] == {}
+
+
+def test_guard_restored_cache_state_keeps_same_location():
+    state = {
+        "last_good": {"timeSeries": [1], "latitude": 58.39123, "longitude": 13.84567},
+        "last_cloud_base": 100.0,
+        "last_cloud_top": 200.0,
+        "water_station_cache": {"k": {"station_id": "1"}},
+        "ice_station_cache": {"k": {"station_id": "2"}},
+    }
+    kept, ignored = cache.guard_restored_cache_state(state, current_lat=58.3912, current_lon=13.8457)
+    assert ignored is None
+    assert kept == state
+
+
+def test_guard_restored_cache_state_keeps_when_coords_missing_or_invalid():
+    missing = {"last_good": {"timeSeries": [1]}, "water_station_cache": {"k": {"station_id": "1"}}}
+    kept, ignored = cache.guard_restored_cache_state(missing, current_lat=58.39, current_lon=13.84)
+    assert ignored is None
+    assert kept == missing
+
+    invalid = {"last_good": {"timeSeries": [1], "latitude": "bad", "longitude": 13.84}}
+    kept2, ignored2 = cache.guard_restored_cache_state(invalid, current_lat=58.39, current_lon=13.84)
+    assert ignored2 is None
+    assert kept2 == invalid
+
 
 def test_water_station_id_change_and_alias_cache():
     station_cache: dict = {}

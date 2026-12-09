@@ -11,6 +11,7 @@ from .api import async_fetch_warnings as async_fetch_warnings  # noqa: F401
 from .api import async_fetch_water as async_fetch_water  # noqa: F401
 from .cache import (  # noqa: F401
     build_cache_payload,
+    guard_restored_cache_state,
     restore_cache_state,
     round_location,
 )

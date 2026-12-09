@@ -83,6 +83,9 @@ from .compat import (
     fetch_error_log_decision as _fetch_error_log_decision,
 )
 from .compat import (
+    guard_restored_cache_state as _guard_restored_cache_state,
+)
+from .compat import (
     nearest_entry_func as _nearest_entry_func,
 )
 from .compat import (
@@ -260,34 +263,24 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("SMHI Local: could not load persistent cache (%s)", err)
             return
         state = _restore_cache_state(data)
-        last_good = state.get("last_good")
-        if isinstance(last_good, dict):
-            lat_raw = last_good.get("latitude")
-            lon_raw = last_good.get("longitude")
-            try:
-                lat = float(lat_raw) if lat_raw is not None else None
-                lon = float(lon_raw) if lon_raw is not None else None
-            except (TypeError, ValueError):
-                lat = lon = None
-            if (
-                lat is not None
-                and lon is not None
-                and (
-                    round(lat, 4) != self._resolved_location()[0]
-                    or round(lon, 4) != self._resolved_location()[1]
-                )
-            ):
-                _LOGGER.info(
-                    "SMHI Local: ignoring cached forecast/station cache for different location (%s, %s)",
-                    lat,
-                    lon,
-                )
-                last_good = None
-                state = {**state, "last_cloud_base": None, "last_cloud_top": None, "water_station_cache": {}, "ice_station_cache": {}}
+        current_lat, current_lon = self._resolved_location()
+        state, ignored_location = _guard_restored_cache_state(
+            state,
+            current_lat=current_lat,
+            current_lon=current_lon,
+            decimals=4,
+        )
+        if ignored_location is not None:
+            _LOGGER.info(
+                "SMHI Local: ignoring cached forecast/station cache for different location (%s, %s)",
+                ignored_location["lat"],
+                ignored_location["lon"],
+            )
 
+        last_good = state.get("last_good")
         self._water_station_cache = dict(state.get("water_station_cache") or {})
         self._ice_station_cache = dict(state.get("ice_station_cache") or {})
-        if last_good is not None:
+        if isinstance(last_good, dict):
             self._last_good = last_good
             _LOGGER.info(
                 "SMHI Local: restored forecast cache (%s points, saved %s)",
