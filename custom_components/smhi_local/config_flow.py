@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_NAME
 from homeassistant.core import callback
+
 try:
     from homeassistant.config_entries import ConfigFlowResult
 except Exception:  # pragma: no cover
