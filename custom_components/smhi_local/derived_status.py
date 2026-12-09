@@ -6,26 +6,9 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .cache import build_cache_payload as _build_cache_payload
-from .cache import restore_cache_state as _restore_cache_state
 from .const import (
     CACHE_MAX_AGE_MINUTES,
 )
-
-build_cache_payload = _build_cache_payload
-restore_cache_state = _restore_cache_state
-
-# Wsymb2 → precip type label
-_SYMBOL_PRECIP = {
-    **{s: "Regnskurar" for s in (8, 9, 10)},
-    11: "Åskskurar",
-    **{s: "Snöblandade skurar" for s in (12, 13, 14)},
-    **{s: "Snöskurar" for s in (15, 16, 17)},
-    **{s: "Regn" for s in (18, 19, 20)},
-    21: "Åska",
-    **{s: "Snöblandat regn" for s in (22, 23, 24)},
-    **{s: "Snö" for s in (25, 26, 27)},
-}
 
 
 def _data_is_stale(

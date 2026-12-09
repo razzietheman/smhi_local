@@ -11,7 +11,6 @@ except ImportError:  # pragma: no cover - standalone test loading
     WATER_SOURCE_OCEAN = "ocean"
 
 
-
 def round_location(lat: float, lon: float, *, decimals: int = 4) -> tuple[float, float]:
     """Round coordinates for endpoint/cache key stability."""
     return round(float(lat), decimals), round(float(lon), decimals)
@@ -152,8 +151,21 @@ def guard_restored_cache_state(
     return cleared, {"lat": lat, "lon": lon}
 
 
-
 # --- Optional observation/station cache helpers ---
+
+
+def water_has_data(value: Any) -> bool:
+    """Return True when a water observation payload contains any usable value."""
+    return isinstance(value, dict) and any(
+        value.get(key) is not None
+        for key in ("water_level", "water_temperature", "wave_height")
+    )
+
+
+def ice_has_data(value: Any) -> bool:
+    """Return True when an ice observation payload contains a usable value."""
+    return isinstance(value, dict) and value.get("ice_thickness") is not None
+
 
 def water_cache_lookup(
     *,
@@ -181,10 +193,7 @@ def water_should_use_cached(
         return False
     if not isinstance(previous, dict):
         return False
-    if not any(
-        previous.get(k) is not None
-        for k in ("water_level", "water_temperature", "wave_height")
-    ):
+    if not water_has_data(previous):
         return False
     return not should_refresh_optional(previous, counter=counter, interval=interval)
 
@@ -277,7 +286,7 @@ def ice_should_use_cached(
     """Whether ice fetch can reuse previous data for this poll."""
     if manual_id is not None:
         return False
-    if not isinstance(previous, dict) or previous.get("ice_thickness") is None:
+    if not ice_has_data(previous):
         return False
     return not should_refresh_optional(
         previous,

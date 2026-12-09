@@ -26,6 +26,8 @@ from .api_observations import (  # noqa: F401
     async_fetch_ice,
     async_fetch_water,
 )
+from .cache import ice_has_data as _ice_has_data
+from .cache import water_has_data as _water_has_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,13 +116,10 @@ async def async_collect_layers(
         warn_ok = True
 
     result["water"] = water
-    water_ok = bool(water) and any(
-        water.get(key) is not None
-        for key in ("water_level", "water_temperature", "wave_height")
-    )
+    water_ok = _water_has_data(water)
 
     result["ice"] = ice
-    ice_ok = bool(ice) and ice.get("ice_thickness") is not None
+    ice_ok = _ice_has_data(ice)
 
     # --- STRÅNG sunshine duration (analysis, optional/best-effort) ---
     # Best-effort only: do not preserve yesterday's value on failure.

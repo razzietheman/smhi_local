@@ -6,8 +6,6 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .cache import build_cache_payload as _build_cache_payload
-from .cache import restore_cache_state as _restore_cache_state
 from .const import (
     CLOUD_LOOKAHEAD_MINUTES,
     PARAM_MAP,
@@ -15,9 +13,6 @@ from .const import (
     PRECIP_PROBABILITY_THRESHOLD_PCT,
     PRECIP_THRESHOLD_MM,
 )
-
-build_cache_payload = _build_cache_payload
-restore_cache_state = _restore_cache_state
 
 # Wsymb2 → precip type label
 _SYMBOL_PRECIP = {
@@ -30,6 +25,53 @@ _SYMBOL_PRECIP = {
     **{s: "Snöblandat regn" for s in (22, 23, 24)},
     **{s: "Snö" for s in (25, 26, 27)},
 }
+
+
+def _parse_dt(value: Any):
+    """Parse a timestamp string to datetime, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    return dt_util.parse_datetime(value)
+
+
+def _entry_dt(entry: dict[str, Any]):
+    """Return parsed datetime for a normalized/raw series entry."""
+    return _parse_dt(entry.get("time"))
+
+
+def _iter_series_points(series: list[dict[str, Any]]) -> list[tuple[Any, dict[str, Any]]]:
+    """Return parsed (datetime, data) points from a raw time series."""
+    points: list[tuple[Any, dict[str, Any]]] = []
+    for e in series or []:
+        if not e or "time" not in e or "data" not in e:
+            continue
+        dt = _entry_dt(e)
+        if dt is None:
+            continue
+        points.append((dt, e.get("data") or {}))
+    return points
+
+
+def _interval_hours(points: list[tuple[Any, dict[str, Any]]], idx: int, dt: Any) -> float:
+    """Return the interval length for a point, clamped to a sane range."""
+    if idx + 1 < len(points):
+        hours = (points[idx + 1][0] - dt).total_seconds() / 3600
+    else:
+        hours = 1.0
+    if hours <= 0 or hours > 12:
+        return 1.0
+    return hours
+
+
+def _daylight_fraction(start_dt: Any, hours: float, hass: Any, is_night_func) -> float:
+    """Estimate daylight fraction for an interval by sampling start/mid/end."""
+    sample_offsets = (0.0, hours / 2.0, max(hours - 0.01, 0.0))
+    sun_samples = 0
+    for off in sample_offsets:
+        sample_dt = start_dt + timedelta(hours=off)
+        if not is_night_func(sample_dt, hass):
+            sun_samples += 1
+    return sun_samples / len(sample_offsets)
 
 
 def _normalize_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
@@ -195,7 +237,7 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
     for e in series:
         if not e:
             continue
-        dt = dt_util.parse_datetime(e.get("time", ""))
+        dt = _parse_dt(e.get("time"))
         if dt is None:
             continue
         points.append((dt.timestamp(), e["time"], _precip_event_value(e.get("data") or {}) is not None))
@@ -240,7 +282,7 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
 
     def parts(iso: str) -> tuple[str, str, str, str]:
         from .formatting import _MONTHS_SV, _WEEKDAYS_SV
-        dt = dt_util.parse_datetime(iso)
+        dt = _parse_dt(iso)
         if dt is None:
             return "??:??", "?", "?", "?"
         dtl = dt_util.as_local(dt)
@@ -402,7 +444,7 @@ def _cloud_altitude_from_series(
     for e in series:
         if not e or "data" not in e:
             continue
-        dt = dt_util.parse_datetime(e.get("time") or "")
+        dt = _parse_dt(e.get("time"))
         if dt is None:
             continue
         diff = abs(dt.timestamp() - now_ts)
@@ -629,37 +671,14 @@ def compute_sunshine_hours_today(
     cloud_total = 0.0
     daylight_hours = 0.0
     counted = 0
-    points: list[tuple[Any, dict[str, Any]]] = []
-    for e in series or []:
-        if not e or "time" not in e or "data" not in e:
-            continue
-        ts = e.get("time")
-        if not isinstance(ts, str):
-            continue
-        dt = dt_util.parse_datetime(ts)
-        if dt is None:
-            continue
-        points.append((dt, e.get("data") or {}))
+    points = _iter_series_points(series)
 
     for idx, (dt, data) in enumerate(points):
         local = dt_util.as_local(dt)
         if local.date() != today:
             continue
-        if idx + 1 < len(points):
-            next_dt = points[idx + 1][0]
-            hours = (next_dt - dt).total_seconds() / 3600
-        else:
-            hours = 1.0
-        if hours <= 0 or hours > 12:
-            hours = 1.0
-
-        sample_offsets = (0.0, hours / 2.0, max(hours - 0.01, 0.0))
-        sun_samples = 0
-        for off in sample_offsets:
-            sample_dt = dt + timedelta(hours=off)
-            if not is_night_func(sample_dt, hass):
-                sun_samples += 1
-        daylight_fraction = sun_samples / len(sample_offsets)
+        hours = _interval_hours(points, idx, dt)
+        daylight_fraction = _daylight_fraction(dt, hours, hass, is_night_func)
         if daylight_fraction <= 0:
             continue
 
@@ -679,7 +698,7 @@ def compute_sunshine_hours_today(
         # Note: todo text suggested max(now,last_end) but that would drop the lag
         # gap; using last_end (when known) is the correct boundary.
         forecast_from = now
-        last_end_dt = dt_util.parse_datetime(strang_last_hour_end) if strang_last_hour_end else None
+        last_end_dt = _parse_dt(strang_last_hour_end)
         if last_end_dt is not None:
             forecast_from = dt_util.as_utc(last_end_dt)
 
@@ -688,13 +707,7 @@ def compute_sunshine_hours_today(
             local = dt_util.as_local(dt)
             if local.date() != today:
                 continue
-            if idx + 1 < len(points):
-                next_dt = points[idx + 1][0]
-                hours = (next_dt - dt).total_seconds() / 3600
-            else:
-                hours = 1.0
-            if hours <= 0 or hours > 12:
-                hours = 1.0
+            hours = _interval_hours(points, idx, dt)
             interval_end = dt + timedelta(hours=hours)
             if interval_end <= forecast_from:
                 continue
@@ -702,13 +715,7 @@ def compute_sunshine_hours_today(
             rem_hours = (interval_end - start).total_seconds() / 3600
             if rem_hours <= 0:
                 continue
-            sample_offsets = (0.0, rem_hours / 2.0, max(rem_hours - 0.01, 0.0))
-            sun_samples = 0
-            for off in sample_offsets:
-                sample_dt = start + timedelta(hours=off)
-                if not is_night_func(sample_dt, hass):
-                    sun_samples += 1
-            daylight_fraction = sun_samples / len(sample_offsets)
+            daylight_fraction = _daylight_fraction(start, rem_hours, hass, is_night_func)
             if daylight_fraction <= 0:
                 continue
             future_cloud += rem_hours * daylight_fraction * _sunshine_factor(data)
@@ -736,7 +743,7 @@ def nearest_entry(series: list[dict[str, Any]], now_ts: float) -> dict[str, Any]
     for e in series:
         if not e or "time" not in e:
             continue
-        dt = dt_util.parse_datetime(e["time"])
+        dt = _parse_dt(e.get("time"))
         if dt is None:
             continue
         diff = abs(dt.timestamp() - now_ts)

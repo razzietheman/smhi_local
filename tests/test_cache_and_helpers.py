@@ -78,6 +78,20 @@ def test_restore_cache_state_handles_empty_and_broken_payload():
     assert broken["last_cloud_base"] is None
     assert broken["water_station_cache"] == {}
 
+def test_water_and_ice_has_data_helpers():
+    assert cache.water_has_data({"water_level": 1.0}) is True
+    assert cache.water_has_data({"water_temperature": 2.0}) is True
+    assert cache.water_has_data({"wave_height": 0.5}) is True
+    assert cache.water_has_data({"water_level": None, "water_temperature": None, "wave_height": None}) is False
+    assert cache.water_has_data({}) is False
+    assert cache.water_has_data(None) is False
+
+    assert cache.ice_has_data({"ice_thickness": 12.0}) is True
+    assert cache.ice_has_data({"ice_thickness": 0}) is True
+    assert cache.ice_has_data({"ice_thickness": None}) is False
+    assert cache.ice_has_data({}) is False
+    assert cache.ice_has_data("nope") is False
+
 
 def test_build_cache_payload_skips_empty_and_strips_bundles():
     assert (

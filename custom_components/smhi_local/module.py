@@ -49,6 +49,7 @@ from .compat import (  # noqa: F401
     compute_water_data,
     empty_fetch_result,
     fetch_error_log_decision,
+    guard_restored_cache_state,
     is_night,
     is_night_compat,
     nearest_entry_func,
