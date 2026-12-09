@@ -239,7 +239,7 @@ def test_water_sensor_enabled_shows_value_and_attrs():
     attrs = sensor.extra_state_attributes
     assert attrs["station"] == "Test"
     assert attrs["station_id"] == "99"
-    assert attrs["källa"] == "Sjö"
+    assert attrs["source"] == "Sjö"
 
 
 def test_ice_sensor_enabled_shows_value_and_attrs():
@@ -264,8 +264,8 @@ def test_field_sensor_native_value_from_coordinator_bundle():
         data_is_stale = False
         last_update_success = True
         data = {}
-        def bundle_for(self, bundle):
-            assert bundle == "current"
+
+        def current_bundle(self):
             return {"air_temperature": 7.5}
 
     entry = type("Entry", (), {"entry_id": "abc"})()
