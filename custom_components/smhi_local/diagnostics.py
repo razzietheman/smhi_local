@@ -1,11 +1,13 @@
 """Diagnostics support for SMHI Local."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+_ha_async_redact_data: Callable[[dict[str, Any], set[str]], dict[str, Any]] | None
 try:
     from homeassistant.components.diagnostics import async_redact_data as _ha_async_redact_data
 except Exception:  # pragma: no cover

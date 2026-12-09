@@ -99,14 +99,14 @@ async def async_fetch_strang_sunshine_today(
     seen_data = False
     cursor = start_utc
     while cursor + timedelta(hours=1) <= now_utc:
-        val: float | None = by_hour.get(cursor)
-        if val is None:
+        hour_val: float | None = by_hour.get(cursor)
+        if hour_val is None:
             if seen_data:
                 break  # gap after observed data: rest comes from forecast
             cursor += timedelta(hours=1)
             continue  # leading missing hour before first observation
         seen_data = True
-        minutes_total += val
+        minutes_total += hour_val
         counted += 1
         cursor += timedelta(hours=1)
         last_hour_end_dt = cursor
