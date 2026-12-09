@@ -7,19 +7,23 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 try:
-    from homeassistant.components.diagnostics import async_redact_data
+    from homeassistant.components.diagnostics import async_redact_data as _ha_async_redact_data
 except Exception:  # pragma: no cover
-    def async_redact_data(data: dict[str, Any], to_redact: set[str]) -> dict[str, Any]:
-        """Fallback redaction for test environments without HA diagnostics module."""
-        redacted: dict[str, Any] = {}
-        for key, value in data.items():
-            if key in to_redact:
-                redacted[key] = "**REDACTED**"
-            elif isinstance(value, dict):
-                redacted[key] = async_redact_data(value, to_redact)
-            else:
-                redacted[key] = value
-        return redacted
+    _ha_async_redact_data = None
+
+
+def _redact_data(data: dict[str, Any], to_redact: set[str]) -> dict[str, Any]:
+    if _ha_async_redact_data is not None:
+        return _ha_async_redact_data(data, to_redact)
+    redacted: dict[str, Any] = {}
+    for key, value in data.items():
+        if key in to_redact:
+            redacted[key] = "**REDACTED**"
+        elif isinstance(value, dict):
+            redacted[key] = _redact_data(value, to_redact)
+        else:
+            redacted[key] = value
+    return redacted
 
 TO_REDACT = {
     "latitude",

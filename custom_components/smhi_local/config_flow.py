@@ -8,10 +8,15 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, CONF_NAME
 from homeassistant.core import callback
 
-try:
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult
-except Exception:  # pragma: no cover
-    from homeassistant.data_entry_flow import FlowResult as ConfigFlowResult
+else:
+    try:
+        from homeassistant.config_entries import ConfigFlowResult
+    except Exception:  # pragma: no cover
+        from homeassistant.data_entry_flow import FlowResult as ConfigFlowResult
 from homeassistant.helpers import config_validation as cv
 
 from .const import (

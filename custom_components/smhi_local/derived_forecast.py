@@ -114,8 +114,9 @@ def _feels_like(
 
 def _precip_type_label(data: dict[str, Any]) -> str:
     """Match template sensor.smhi_nasta_nederbord (pcat + temp override)."""
+    pcat = data.get("precipitation_category")
     try:
-        code = int(data.get("precipitation_category"))
+        code = int(pcat) if pcat is not None else None
     except (TypeError, ValueError):
         code = None
     try:
@@ -134,8 +135,9 @@ def _precip_type_label(data: dict[str, Any]) -> str:
 
 def _snow_share_text(data: dict[str, Any]) -> str:
     """Match template sensor.smhi_snoandel_nasta_nederbord."""
+    pcat = data.get("precipitation_category")
     try:
-        code = int(data.get("precipitation_category"))
+        code = int(pcat) if pcat is not None else None
     except (TypeError, ValueError):
         code = None
     try:
@@ -238,7 +240,10 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
 
     def parts(iso: str) -> tuple[str, str, str, str]:
         from .formatting import _MONTHS_SV, _WEEKDAYS_SV
-        dtl = dt_util.as_local(dt_util.parse_datetime(iso))
+        dt = dt_util.parse_datetime(iso)
+        if dt is None:
+            return "??:??", "?", "?", "?"
+        dtl = dt_util.as_local(dt)
         wd = _WEEKDAYS_SV[dtl.weekday()]
         mon = _MONTHS_SV[dtl.month]
         return dtl.strftime("%H:%M"), wd, str(dtl.day), mon
@@ -266,6 +271,8 @@ def _sunshine_factor(data: dict[str, Any]) -> float:
 
     def octa(key: str) -> float | None:
         v = data.get(key)
+        if v is None:
+            return None
         try:
             val = float(v)
         except (TypeError, ValueError):
@@ -623,7 +630,10 @@ def compute_sunshine_hours_today(
     for e in series or []:
         if not e or "time" not in e or "data" not in e:
             continue
-        dt = dt_util.parse_datetime(e.get("time"))
+        ts = e.get("time")
+        if not isinstance(ts, str):
+            continue
+        dt = dt_util.parse_datetime(ts)
         if dt is None:
             continue
         points.append((dt, e.get("data") or {}))

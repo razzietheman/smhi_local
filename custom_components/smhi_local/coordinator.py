@@ -220,7 +220,7 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_cloud_base: float | None = None
         self._last_cloud_top: float | None = None
         # Persist cache across HA restarts (.storage/smhi_local.<entry_id>)
-        self._store = Store(
+        self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
         # Throttle repeated fetch failures so an outage does not flood the log.
@@ -265,9 +265,11 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         state = _restore_cache_state(data)
         last_good = state.get("last_good")
         if isinstance(last_good, dict):
+            lat_raw = last_good.get("latitude")
+            lon_raw = last_good.get("longitude")
             try:
-                lat = float(last_good.get("latitude"))
-                lon = float(last_good.get("longitude"))
+                lat = float(lat_raw) if lat_raw is not None else None
+                lon = float(lon_raw) if lon_raw is not None else None
             except (TypeError, ValueError):
                 lat = lon = None
             if (
@@ -433,7 +435,7 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _water_observation_options(self) -> dict[str, Any]:
         """Resolve enabled/source/station for optional water observations."""
         return _resolve_observation_options(
-            self.entry.options,
+            dict(self.entry.options),
             enable_key=CONF_ENABLE_WATER,
             source_key=CONF_WATER_SOURCE,
             station_key=CONF_WATER_STATION_ID,
@@ -443,7 +445,7 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _ice_observation_options(self) -> dict[str, Any]:
         """Resolve enabled/station for optional ice observations."""
         return _resolve_observation_options(
-            self.entry.options,
+            dict(self.entry.options),
             enable_key=CONF_ENABLE_ICE,
             station_key=CONF_ICE_STATION_ID,
         )
@@ -526,8 +528,8 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _warning_area_filter(self) -> str | None:
         """Optional name filter. None = geometry-only (default). 'all' = no filter."""
         return _resolve_warning_area_filter(
-            self.entry.options,
-            self.entry.data,
+            dict(self.entry.options),
+            dict(self.entry.data),
             warning_area_all=WARNING_AREA_ALL,
         )
 

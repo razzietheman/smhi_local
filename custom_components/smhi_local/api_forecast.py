@@ -99,7 +99,7 @@ async def async_fetch_strang_sunshine_today(
     seen_data = False
     cursor = start_utc
     while cursor + timedelta(hours=1) <= now_utc:
-        val = by_hour.get(cursor)
+        val: float | None = by_hour.get(cursor)
         if val is None:
             if seen_data:
                 break  # gap after observed data: rest comes from forecast
