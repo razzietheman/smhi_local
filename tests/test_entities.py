@@ -306,9 +306,9 @@ def test_meta_fire_warning_sensor_values():
         last_update_success = True
         data = {}
         def meta_bundle(self):
-            return {"forecast_reference_time": "2026-01-01T10:00:00Z"}
+            return {"forecast_reference": "2026-01-01T10:00:00Z"}
         def fire_bundle(self):
-            return {"fwiindex": 3.2, "fwi_index_sv": "Låg"}
+            return {"fwi": 3.2, "fwi_index_sv": "Låg"}
         def warnings_bundle(self):
             return {"warnings_count": 1, "warnings_summary": "Gult: Vind"}
 
@@ -316,10 +316,10 @@ def test_meta_fire_warning_sensor_values():
     from custom_components.smhi_local.const import FIRE_SENSOR_TYPES, META_SENSOR_TYPES, WARNING_SENSOR_TYPES
     from custom_components.smhi_local.sensor import SmhiFireSensor, SmhiMetaSensor, SmhiWarningSensor
 
-    meta = SmhiMetaSensor(_Coord(), entry, "SMHI", next(d for d in META_SENSOR_TYPES if d["key"] == "forecast_reference_time"))
+    meta = SmhiMetaSensor(_Coord(), entry, "SMHI", next(d for d in META_SENSOR_TYPES if d["key"] == "forecast_reference"))
     assert meta.native_value == "2026-01-01T10:00:00Z"
 
-    fire = SmhiFireSensor(_Coord(), entry, "SMHI", next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwiindex"))
+    fire = SmhiFireSensor(_Coord(), entry, "SMHI", next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwi"))
     assert fire.native_value == 3.2
     fire_sv = SmhiFireSensor(_Coord(), entry, "SMHI", next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwi_index_sv"))
     assert fire_sv.native_value == "Låg"
@@ -334,11 +334,11 @@ def test_derived_sensor_native_value():
         last_update_success = True
         data = {}
         def derived_bundle(self):
-            return {"snow_depth": 12}
+            return {"sunshine_hours_today": 4.5}
 
     entry = type("Entry", (), {"entry_id": "abc"})()
     from custom_components.smhi_local.const import DERIVED_SENSOR_TYPES
     from custom_components.smhi_local.sensor import SmhiDerivedSensor
-    desc = next(d for d in DERIVED_SENSOR_TYPES if d["key"] == "snow_depth")
+    desc = next(d for d in DERIVED_SENSOR_TYPES if d["key"] == "sunshine_hours_today")
     sensor = SmhiDerivedSensor(_Coord(), entry, "SMHI", desc)
-    assert sensor.native_value == 12
+    assert sensor.native_value == 4.5
