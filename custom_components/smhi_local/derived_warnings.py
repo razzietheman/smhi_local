@@ -55,10 +55,7 @@ def _point_in_geometry(lon: float, lat: float, geom: dict | None) -> bool:
         if not _point_in_ring(lon, lat, coords[0]):
             return False
         # holes
-        for hole in coords[1:]:
-            if hole and _point_in_ring(lon, lat, hole):
-                return False
-        return True
+        return all(not (hole and _point_in_ring(lon, lat, hole)) for hole in coords[1:])
     if gtype == "MultiPolygon":
         for poly in coords:
             if not poly or not poly[0]:

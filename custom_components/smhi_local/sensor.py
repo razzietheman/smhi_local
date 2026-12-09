@@ -429,9 +429,7 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         opts = self._entry.options
         if not bool(opts.get(CONF_ENABLE_WATER, False)):
             return False
-        if opts.get(CONF_WATER_SOURCE) == WATER_SOURCE_OFF:
-            return False
-        return True
+        return opts.get(CONF_WATER_SOURCE) != WATER_SOURCE_OFF
 
     @property
     def available(self) -> bool:

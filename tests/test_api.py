@@ -162,3 +162,48 @@ def test_collect_layers_skips_disabled_water_and_ice():
     assert called == {"water": 0, "ice": 0}
     assert result["water"] is None
     assert result["ice"] is None
+
+def test_collect_layers_reports_network_errors_for_optional_layers():
+    errors = []
+
+    async def ok_snow(_url):
+        return {"timeSeries": [{"time": "t", "data": {}}]}
+
+    async def none(*_a, **_k):
+        return None
+
+    async def timeout_water(*_a, **_k):
+        raise TimeoutError("slow")
+
+    async def timeout_ice(*_a, **_k):
+        raise TimeoutError("slow ice")
+
+    result = asyncio.run(
+        smhi_api.async_collect_layers(
+            lat=58.39,
+            lon=13.84,
+            url="snow",
+            fire_url="fire",
+            warnings_url="warn",
+            fetched_at="now",
+            empty_fetch_result=_empty_fetch_result,
+            fetch_snow1g=ok_snow,
+            fetch_fire=none,
+            fetch_warnings=none,
+            fetch_water=timeout_water,
+            fetch_ice=timeout_ice,
+            fetch_strang=none,
+            enable_water=True,
+            water_source="auto",
+            water_station_id=None,
+            water_source_off="off",
+            enable_ice=True,
+            ice_station_id=None,
+            report_error=lambda layer, msg: errors.append((layer, msg)),
+        )
+    )
+
+    assert result["water"] is None
+    assert result["ice"] is None
+    assert ("water", "TimeoutError: slow") in errors
+    assert ("ice", "TimeoutError: slow ice") in errors

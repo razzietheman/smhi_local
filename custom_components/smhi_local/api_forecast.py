@@ -78,10 +78,10 @@ async def async_fetch_strang_sunshine_today(
             if not isinstance(row, dict):
                 continue
             ts = str(row.get("date_time") or "")
-            dt = dt_util.parse_datetime(ts)
-            if dt is None:
+            point_dt = dt_util.parse_datetime(ts)
+            if point_dt is None:
                 continue
-            if dt_util.as_local(dt).date() != now_local.date():
+            if dt_util.as_local(point_dt).date() != now_local.date():
                 continue
             raw_val = row.get("value")
             if raw_val is None:
@@ -91,7 +91,7 @@ async def async_fetch_strang_sunshine_today(
             except (TypeError, ValueError):
                 continue
             if 0 <= val <= 60:
-                by_hour[dt_util.as_utc(dt)] = val
+                by_hour[dt_util.as_utc(point_dt)] = val
 
     minutes_total = 0.0
     counted = 0
@@ -195,10 +195,10 @@ async def async_fetch_fire(
             best_diff = float("inf")
             for entry in fire_series:
                 vt = entry.get("validTime")
-                dt = dt_util.parse_datetime(vt) if vt else None
-                if dt is None:
+                valid_dt = dt_util.parse_datetime(vt) if vt else None
+                if valid_dt is None:
                     continue
-                diff = abs(dt.timestamp() - now_ts)
+                diff = abs(valid_dt.timestamp() - now_ts)
                 if diff < best_diff:
                     best_diff = diff
                     best = entry

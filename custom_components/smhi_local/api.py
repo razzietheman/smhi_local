@@ -6,6 +6,7 @@ This module keeps stable import paths and layer orchestration.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -59,8 +60,6 @@ async def async_collect_layers(
     in the fetch_* helpers. Coordinator passes bound wrappers so monkeypatching
     coordinator methods still affects behavior.
     """
-    import asyncio
-
     result = empty_fetch_result(lat=lat, lon=lon, fetched_at=fetched_at)
 
     async def _water_task() -> dict[str, Any] | None:
@@ -94,7 +93,7 @@ async def async_collect_layers(
     water_task = asyncio.create_task(_water_task())
     ice_task = asyncio.create_task(_ice_task())
 
-    snow, fire, warnings, strang, water, ice = await asyncio.gather(
+    snow, fire, warnings_payload, strang, water, ice = await asyncio.gather(
         snow_task, fire_task, warnings_task, strang_task, water_task, ice_task
     )
 
@@ -110,8 +109,8 @@ async def async_collect_layers(
         result["fire"] = fire
         fire_ok = True
 
-    if warnings is not None:
-        result["warnings"] = warnings
+    if warnings_payload is not None:
+        result["warnings"] = warnings_payload
         warn_ok = True
 
     result["water"] = water

@@ -202,3 +202,20 @@ def test_async_fetch_water_returns_empty_when_no_station_found():
     assert result["water_temperature"] is None
     assert result["water_station"] is None
     assert result["source"] == "auto"
+
+def test_async_fetch_water_ocean_wave_fallback_uses_archive():
+    # manual ocean station: level ok, temp from same station (archive), wave missing on station then fallback station (archive)
+    session = _Session([
+        _Resp(200, {"period": [{"key": "latest-day"}]}),  # level periods (manual station 55)
+        _Resp(200, {"value": [{"value": "10.0"}]}),       # level
+        _Resp(200, {"period": [{"key": "corrected-archive"}]}),  # temp periods same station
+        _Resp(200, {"value": [{"value": "8.5"}]}),         # temp archive
+        _Resp(200, {"period": [{"key": "corrected-archive"}]}),  # wave periods same station (no live)
+        _Resp(200, {"value": [{"value": "1.2"}]}),         # wave archive on same station
+    ])
+    result = asyncio.run(obs.async_fetch_water(session, 58.39, 13.84, "ocean", manual_id="55"))
+    assert result["source"] == "ocean"
+    assert result["station_id"] == "55"
+    assert result["water_level"] == 10.0
+    assert result["water_temperature"] == 8.5
+    assert result["wave_height"] == 1.2

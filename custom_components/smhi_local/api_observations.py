@@ -146,12 +146,14 @@ async def _obs_nearest_station(
         for d, s in candidates[:25]:
             key = str(s.get("key"))
             periods = await _obs_station_periods(session, base, parameter, key)
-            if any(p in periods for p in ("latest-hour", "latest-day", "latest-months")):
-                if d < live_d:
-                    live_d = d
-                    live_best = s
-                    # first match is nearest with live among scanned; can break if sorted
-                    break
+            if (
+                any(p in periods for p in ("latest-hour", "latest-day", "latest-months"))
+                and d < live_d
+            ):
+                live_d = d
+                live_best = s
+                # first match is nearest with live among scanned; can break if sorted
+                break
         if live_best is not None:
             live_best = dict(live_best)
             live_best["_distance_km"] = round(live_d, 1)
@@ -331,14 +333,14 @@ async def async_fetch_water(
                 temp, _ = await _obs_latest_value(
                     session, OCEAN_BASE, 5, str(st_t.get("key")), allow_archive=True
                 )
-        wave, _ = await _obs_latest_value(session, OCEAN_BASE, 1, key)
+        wave, _ = await _obs_latest_value(session, OCEAN_BASE, 1, key, allow_archive=True)
         if wave is None:
             st_w = await _obs_nearest_station(
                 session, OCEAN_BASE, 1, lat, lon, None
             )
             if st_w:
                 wave, _ = await _obs_latest_value(
-                    session, OCEAN_BASE, 1, str(st_w.get("key"))
+                    session, OCEAN_BASE, 1, str(st_w.get("key")), allow_archive=True
                 )
         return {
             "water_level": level,

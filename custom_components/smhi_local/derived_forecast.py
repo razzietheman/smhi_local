@@ -473,7 +473,7 @@ def compute_derived(
             continue
         points.append((dt, e, dt.timestamp()))
 
-    for idx, (dt, e, ts) in enumerate(points):
+    for idx, (_dt, e, ts) in enumerate(points):
         d = e["data"]
 
         # 12h precip sum – same window as template: now .. now+12h
@@ -518,9 +518,12 @@ def compute_derived(
                     # Ongoing: previous point was wet and this point is the nearest/just-before-now wet point.
                     prev_ts = points[idx - 1][2] if idx - 1 >= 0 else None
                     next_ts = points[idx + 1][2] if idx + 1 < len(points) else None
-                    if now_ts - 3600 <= ts < now_ts and (next_ts is None or next_ts >= now_ts):
-                        found_precip = True
-                    elif prev_ts is not None and now_ts - 3600 <= prev_ts < now_ts:
+                    if (
+                        now_ts - 3600 <= ts < now_ts
+                        and (next_ts is None or next_ts >= now_ts)
+                    ) or (
+                        prev_ts is not None and now_ts - 3600 <= prev_ts < now_ts
+                    ):
                         found_precip = True
                 if found_precip:
                     result["next_precip_type"] = _precip_type_label(d)
