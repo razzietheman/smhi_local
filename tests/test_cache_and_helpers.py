@@ -238,6 +238,38 @@ def test_resolve_water_fetch_plan_uses_cached_resolution():
     assert manual["station_key"] == "77"
     assert manual["fetch_source"] == "auto"
 
+def test_station_cache_helpers_available_from_cache_domain():
+    # Domain ownership: station-cache branch helpers live in cache.py.
+    station_cache: dict = {}
+    key, cached = cache.water_cache_lookup(
+        water_station_cache=station_cache,
+        lat=58.39,
+        lon=13.84,
+        source="auto",
+        manual_id=None,
+    )
+    assert key == "58.39:13.84:auto:"
+    assert cached == {}
+
+    plan = cache.resolve_water_fetch_plan(
+        source="auto",
+        manual_id=None,
+        cached={"source": "hydro", "station_id": "10"},
+    )
+    assert plan["fetch_source"] == "hydro"
+    assert plan["station_key"] == "10"
+
+    assert cache.water_should_use_cached(manual_id=None, previous={"water_level": 1.0}, counter=2, interval=6) is True
+    assert cache.ice_should_use_cached(manual_id=None, previous={"ice_thickness": 1.0}, counter=2, interval=6) is True
+
+    changed = cache.apply_ice_cache_result(
+        ice_station_cache={},
+        cache_key="58.3912:13.8457:",
+        manual_id=None,
+        result={"station_id": "11", "ice_station": "I1", "ice_station_distance": 9.0},
+    )
+    assert changed is True
+
 
 def test_ice_cache_lookup_change_and_throttle():
     station_cache: dict = {}
