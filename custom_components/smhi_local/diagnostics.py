@@ -49,8 +49,8 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "entry": {
-            "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": async_redact_data(dict(entry.options), TO_REDACT),
+            "data": _redact_data(dict(entry.data), TO_REDACT),
+            "options": _redact_data(dict(entry.options), TO_REDACT),
         },
         "coordinator": {
             "last_update_success": getattr(coordinator, "last_update_success", None),
@@ -61,10 +61,10 @@ async def async_get_config_entry_diagnostics(
             "fetched_at": (data or {}).get("fetched_at"),
             "bundle_keys": sorted(bundles.keys()) if isinstance(bundles, dict) else [],
         },
-        "status": async_redact_data(
+        "status": _redact_data(
             coordinator.status_bundle() if coordinator is not None else {}, TO_REDACT
         ),
-        "meta": async_redact_data(
+        "meta": _redact_data(
             coordinator.meta_bundle() if coordinator is not None else {}, TO_REDACT
         ),
     }

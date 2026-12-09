@@ -11,20 +11,18 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 try:
-    from homeassistant.helpers.entity import EntityCategory as _EntityCategory
+    from homeassistant.helpers.entity import EntityCategory as EntityCategory
 except Exception:  # pragma: no cover
     from enum import StrEnum
 
-    class _EntityCategory(StrEnum):
+    class EntityCategory(StrEnum):  # type: ignore[no-redef]
         DIAGNOSTIC = "diagnostic"
 
-EntityCategory = _EntityCategory
-
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_ENABLE_ICE,

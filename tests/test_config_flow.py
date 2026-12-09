@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 
-
 from custom_components.smhi_local.config_flow import (
     SmhiLocalConfigFlow,
     SmhiLocalOptionsFlow,
