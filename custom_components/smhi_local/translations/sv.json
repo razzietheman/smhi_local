@@ -212,37 +212,72 @@
         "name": "Antal varningar"
       },
       "water_level": {
-        "name": "Vattenstånd"
+        "name": "Vattenstånd",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "water_temperature": {
-        "name": "Vattentemperatur"
+        "name": "Vattentemperatur",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "wave_height": {
-        "name": "Våghöjd"
+        "name": "Våghöjd",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "water_station": {
-        "name": "Vattenstation"
+        "name": "Vattenstation",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "water_station_distance": {
-        "name": "Avstånd till vattenstation"
+        "name": "Avstånd till vattenstation",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "data_status": {
-        "name": "Datastatus"
+        "name": "Datastatus",
+        "state": {
+          "current": "Aktuell",
+          "stale": "Gammal data",
+          "no_data": "Ingen data"
+        }
       },
       "ice_thickness": {
-        "name": "Istjocklek"
+        "name": "Istjocklek",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "ice_station": {
-        "name": "Isstation"
+        "name": "Isstation",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "ice_station_distance": {
-        "name": "Avstånd till isstation"
+        "name": "Avstånd till isstation",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "ice_observed_at": {
-        "name": "Is observationstid"
+        "name": "Is observationstid",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "ice_status": {
-        "name": "Isstatus"
+        "name": "Isstatus",
+        "state": {
+          "disabled": "Ej aktiverad"
+        }
       },
       "current": {
         "name": "Aktuellt"

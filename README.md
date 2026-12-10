@@ -4,7 +4,11 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
+<<<<<<< HEAD
 > **Status:** 1.6.7 (lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+=======
+> **Status:** 1.6.8 (hotfix, lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
 
 ---
 
@@ -126,6 +130,7 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
+<<<<<<< HEAD
 ## Nytt i 1.6.7
 
 **Fokus:** säker intern kodstädning/refaktorering för tydligare domängränser och underhållbarhet (ingen avsiktlig ändring av prognoslogik eller användarsynligt beteende).
@@ -137,6 +142,36 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 - **Tester utökade:** fler tester för cache-guard/restore, station-cache-brancher, wrapper-kompatibilitet och API/observations-felvägar.
 - **Kompatibilitet:** befintliga importvägar/facader och test-/monkeypatch-kompatibilitet behålls.
 
+=======
+## Nytt i 1.6.8 (hotfix)
+
+**Fokus:** rätta felaktig nederbördsinfo och göra avstängda vatten/is-sensorer stabila och korrekt översatta.
+
+- **Fix: underkylt regn/duggregn vs snöandel:** `Nästa nederbörd` och `Snöandel nästa nederbörd` kunde visa motsägelse (t.ex. `Underkylt regn` + `71% snö`). För rena regn/duggregn/underkylt regn/underkylt duggregn-kategorier visas nu snöandel som `Ej tillämpligt`. Snöblandat regn/snö fortsätter visa snöandel.
+- **Fix: nästa nederbörd – sluttid:** perioden slutar nu vid starttiden för första torra punkt efter intervallet (eller förlängs med infererad steglängd om serien slutar mitt i en våt period), i stället för att sluta vid sista våta punktens start.
+- **Fix: vatten/is-sensorer vid avstängning:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och visar översatt **Ej aktiverad** när funktionen är av, i stället för att bli orphaned eller `unavailable`.
+- **Fix: väder-`condition` utan data:** returnerar nu `None` i stället för felaktig fallback till `cloudy`.
+- **Robustare lagerhämtning:** ett oväntat fel i ett datalager kraschar inte hela uppdateringen (per-lager felhantering).
+- **Datastatus översättningsbar:** maskinella värden (`current`/`stale`/`no_data`) med översättningar i UI.
+
+### Verifiering (1.6.8)
+
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- `python3 -m py_compile` på ändrade moduler → **OK**
+- Full `pytest`/`mypy` mot Home Assistant-miljö körs i CI (miljön här saknar `homeassistant`/`mypy` lokalt).
+
+## Nytt i 1.6.7
+
+**Fokus:** säker intern kodstädning/refaktorering för tydligare domängränser och underhållbarhet (ingen avsiktlig ändring av prognoslogik eller användarsynligt beteende).
+
+- **Cache-domän tydligare:** logiken för att ignorera återställd cache vid annan plats flyttades till `cache.py` (`guard_restored_cache_state`), och coordinatorn använder den domänfunktionen.
+- **Station-cache för vatten/is i rätt domän:** branch-logik för cache-lookup/throttle/fetch-plan/cache-uppdatering (vatten/is) flyttades till `cache.py`; `observation_helpers.py` finns kvar som kompatibilitets-wrapper.
+- **Konsekvensfix i statuslogik:** `derived_status.py` använder nu inskickat `cache_max_age_minutes` även när “gammal data” bedöms (ingen avsedd beteendeförändring med standardvärden).
+- **Säkrare API-hantering (små förbättringar):** snävare felhantering, tydligare payload-/typkontroller och konsekvent archive-fallback för havsvåg i relevanta fall.
+- **Tester utökade:** fler tester för cache-guard/restore, station-cache-brancher, wrapper-kompatibilitet och API/observations-felvägar.
+- **Kompatibilitet:** befintliga importvägar/facader och test-/monkeypatch-kompatibilitet behålls.
+
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
 ### Verifiering (1.6.7)
 
 - `python3 -m ruff check .` → **All checks passed!**
@@ -166,7 +201,11 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
+<<<<<<< HEAD
 > **Status:** 1.6.7 (locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
+=======
+> **Status:** 1.6.8 (hotfix, locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
 
 ---
 
@@ -288,6 +327,7 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
+<<<<<<< HEAD
 ## What’s new in 1.6.7
 
 **Focus:** safe internal cleanup/refactoring for clearer domain boundaries and maintainability (no intended forecast-logic or user-visible behavior change).
@@ -299,6 +339,36 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 - **Tests expanded:** more tests for cache guard/restore, station-cache branches, wrapper compatibility, and API/observation error paths.
 - **Compatibility:** existing import paths/facades and test/monkeypatch compatibility are preserved.
 
+=======
+## What’s new in 1.6.8 (hotfix)
+
+**Focus:** fix incorrect precipitation info and make disabled water/ice sensors stable and properly translated.
+
+- **Fix: freezing rain/drizzle vs snow share:** `Next precipitation` and `Snow share next precipitation` could contradict each other (e.g. `Underkylt regn` + `71% snö`). For pure rain/drizzle/freezing rain/freezing drizzle categories, snow share now reports `Ej tillämpligt` (not applicable). Mixed snow/rain and snow still report snow share.
+- **Fix: next precipitation end time:** the period now ends at the start time of the first dry point after the interval (or is extended by inferred step length if the series ends during a wet run), instead of ending at the last wet point's start.
+- **Fix: water/ice sensors when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and show a translated **Not enabled** state when the feature is off, instead of becoming orphaned or `unavailable`.
+- **Fix: weather `condition` with missing data:** now returns `None` instead of incorrectly falling back to `cloudy`.
+- **More robust layer fetching:** an unexpected failure in one data layer no longer crashes the whole update (per-layer error handling).
+- **Data status translatable:** machine values (`current`/`stale`/`no_data`) with UI translations.
+
+### Verification (1.6.8)
+
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- `python3 -m py_compile` on changed modules → **OK**
+- Full `pytest`/`mypy` against a Home Assistant environment runs in CI (this environment does not have `homeassistant`/`mypy` installed locally).
+
+## What’s new in 1.6.7
+
+**Focus:** safe internal cleanup/refactoring for clearer domain boundaries and maintainability (no intended forecast-logic or user-visible behavior change).
+
+- **Clearer cache domain ownership:** the “ignore restored cache from a different location” logic was moved to `cache.py` (`guard_restored_cache_state`), and the coordinator now uses that domain function.
+- **Water/ice station-cache logic moved to the right domain:** cache lookup/throttle/fetch-plan/cache-update branch logic for water/ice moved to `cache.py`; `observation_helpers.py` remains as a compatibility wrapper.
+- **Status logic consistency fix:** `derived_status.py` now uses the provided `cache_max_age_minutes` value when evaluating staleness as well (no intended behavior change with default values).
+- **Safer API handling (small improvements):** narrower error handling, clearer payload/type guards, and consistent archive fallback for ocean-wave data in relevant cases.
+- **Tests expanded:** more tests for cache guard/restore, station-cache branches, wrapper compatibility, and API/observation error paths.
+- **Compatibility:** existing import paths/facades and test/monkeypatch compatibility are preserved.
+
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
 ### Verification (1.6.7)
 
 - `python3 -m ruff check .` → **All checks passed!**

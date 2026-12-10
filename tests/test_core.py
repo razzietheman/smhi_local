@@ -119,6 +119,38 @@ def test_point_in_geometry_polygon_with_hole_and_multipolygon():
     assert coord_module._point_in_geometry(25, 25, multi) is True
 
 
+def test_freezing_rain_precip_type_and_snow_share_are_consistent():
+    # Reported bug: "Underkylt regn" with "71% snö" is contradictory.
+    data = {
+        "precipitation_category": 5,
+        "precipitation_frozen_part": 71,
+        "air_temperature": -1.0,
+        "symbol_code": 18,
+    }
+    assert coord_module._precip_type_label(data) == "Underkylt regn"
+    assert coord_module._snow_share_text(data) == "Ej tillämpligt"
+
+
+def test_freezing_drizzle_snow_share_not_applicable():
+    data = {
+        "precipitation_category": 6,
+        "precipitation_frozen_part": 50,
+        "air_temperature": -1.0,
+    }
+    assert coord_module._precip_type_label(data) == "Underkylt duggregn"
+    assert coord_module._snow_share_text(data) == "Ej tillämpligt"
+
+
+def test_sleet_still_reports_snow_share():
+    data = {
+        "precipitation_category": 2,
+        "precipitation_frozen_part": 71,
+        "air_temperature": 0.5,
+    }
+    assert coord_module._precip_type_label(data) == "Snöblandat regn"
+    assert coord_module._snow_share_text(data) == "71% snö"
+
+
 def test_is_night_uses_forecast_timestamp_not_current_sun_state(monkeypatch):
     """Regression: sun state must be evaluated for the forecast point."""
     sun = importlib.import_module("homeassistant.helpers.sun")

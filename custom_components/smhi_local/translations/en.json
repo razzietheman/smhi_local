@@ -212,37 +212,72 @@
         "name": "Warning count"
       },
       "water_level": {
-        "name": "Water level"
+        "name": "Water level",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "water_temperature": {
-        "name": "Water temperature"
+        "name": "Water temperature",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "wave_height": {
-        "name": "Wave height"
+        "name": "Wave height",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "water_station": {
-        "name": "Water station"
+        "name": "Water station",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "water_station_distance": {
-        "name": "Water station distance"
+        "name": "Water station distance",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "data_status": {
-        "name": "Data status"
+        "name": "Data status",
+        "state": {
+          "current": "Current",
+          "stale": "Stale data",
+          "no_data": "No data"
+        }
       },
       "ice_thickness": {
-        "name": "Ice thickness"
+        "name": "Ice thickness",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "ice_station": {
-        "name": "Ice station"
+        "name": "Ice station",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "ice_station_distance": {
-        "name": "Ice station distance"
+        "name": "Ice station distance",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "ice_observed_at": {
-        "name": "Ice observed at"
+        "name": "Ice observed at",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "ice_status": {
-        "name": "Ice status"
+        "name": "Ice status",
+        "state": {
+          "disabled": "Not enabled"
+        }
       },
       "current": {
         "name": "Current"

@@ -80,8 +80,8 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
-                    vol.Required(CONF_LATITUDE, default=hass_lat): getattr(cv, 'latitude', vol.Coerce(float)),
-                    vol.Required(CONF_LONGITUDE, default=hass_lon): getattr(cv, 'longitude', vol.Coerce(float)),
+                    vol.Required(CONF_LATITUDE, default=hass_lat): cv.latitude,
+                    vol.Required(CONF_LONGITUDE, default=hass_lon): cv.longitude,
                 }
             ),
             errors=errors,
@@ -132,11 +132,11 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required(
                         CONF_LATITUDE,
                         default=current.get(CONF_LATITUDE, self.hass.config.latitude),
-                    ): getattr(cv, 'latitude', vol.Coerce(float)),
+                    ): cv.latitude,
                     vol.Required(
                         CONF_LONGITUDE,
                         default=current.get(CONF_LONGITUDE, self.hass.config.longitude),
-                    ): getattr(cv, 'longitude', vol.Coerce(float)),
+                    ): cv.longitude,
                 }
             ),
             errors=errors,

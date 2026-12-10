@@ -49,15 +49,15 @@ FETCH_ERROR_LOG_INTERVAL_MINUTES = 30
 OBSERVATION_REFRESH_EVERY_N_POLLS = 6
 
 # Shared UI/state strings
-DISABLED_VALUE = "Ej aktiverad"
+DISABLED_VALUE = "disabled"
 
 # Cloud base/top fallback is only allowed from points near "now", never from
 # arbitrary forecast points days away.
 CLOUD_LOOKAHEAD_MINUTES = 180  # 3 h
 
-DATA_STATUS_CURRENT = "Aktuell"
-DATA_STATUS_STALE = "Gammal data"
-DATA_STATUS_NONE = "Ingen data"
+DATA_STATUS_CURRENT = "current"
+DATA_STATUS_STALE = "stale"
+DATA_STATUS_NONE = "no_data"
 
 # SMHI SNOW1g (pmp3g retired 2026-03-31)
 API_URL = (

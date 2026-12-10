@@ -187,7 +187,10 @@ def _snow_share_text(data: dict[str, Any]) -> str:
     except (TypeError, ValueError):
         temp = 0.0
 
-    pure_rain = code in (3, 4, 8, 9) or (code in (1, 2) and temp > 2)
+    # Snow share is only meaningful for snow/sleet categories.
+    # Rain/drizzle/freezing rain categories are reported as not applicable to
+    # avoid contradictory outputs like "Underkylt regn" + "71% snö".
+    pure_rain = code in (3, 4, 5, 6, 8, 9) or (code in (1, 2) and temp > 2)
     if pure_rain:
         return "Ej tillämpligt"
 
@@ -237,48 +240,82 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
     for e in series:
         if not e:
             continue
+<<<<<<< HEAD
         dt = _parse_dt(e.get("time"))
         if dt is None:
+=======
+        dt = dt_util.parse_datetime(e.get("time", ""))
+        if dt is None or "data" not in e:
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
             continue
-        points.append((dt.timestamp(), e["time"], _precip_event_value(e.get("data") or {}) is not None))
+        amount = _precip_event_value(e["data"])
+        points.append((dt.timestamp(), e["time"], amount is not None))
     if not points:
         return "Ingen nederbörd"
 
-    # Include an ongoing event that started before "now".
-    start_idx = None
+    # Prefer an ongoing wet interval (covers now).
+    start_idx = 0
     for i, (ts, _iso, wet) in enumerate(points):
+        if not wet:
+            continue
+        next_ts = points[i + 1][0] if i + 1 < len(points) else ts + 3600
+        if ts <= now_ts < next_ts:
+            start_idx = i
+            break
         if ts >= now_ts:
             start_idx = i
-            if wet:
-                j = i - 1
-                while j >= 0 and points[j][2]:
-                    start_idx = j
-                    j -= 1
             break
-    if start_idx is None:
+    else:
         return "Ingen nederbörd"
 
     start_iso = None
     stop_iso = None
     raining = False
-    for ts, iso, wet in points[start_idx:]:
+    last_wet_index: int | None = None
+
+    def _step_seconds(index: int) -> float:
+        ts_i = points[index][0]
+        if index + 1 < len(points):
+            delta = points[index + 1][0] - ts_i
+            if 0 < delta <= 6 * 3600:
+                return delta
+        if index - 1 >= 0:
+            delta = ts_i - points[index - 1][0]
+            if 0 < delta <= 6 * 3600:
+                return delta
+        return 3600.0
+
+    for i in range(start_idx, len(points)):
+        ts, iso, wet = points[i]
         if ts < now_ts - 3600 and not wet:
             continue
         if wet and not raining:
             start_iso = iso
             stop_iso = iso
             raining = True
+            last_wet_index = i
             continue
         if raining and wet:
             stop_iso = iso
+            last_wet_index = i
             continue
         if raining and not wet:
+            # End at start of first dry point (= end of previous wet interval).
+            stop_iso = iso
+            raining = False
+            last_wet_index = None
             break
 
     if start_iso is None:
         return "Ingen nederbörd"
     if stop_iso is None:
         stop_iso = start_iso
+
+    # If the wet run reached end of series, stop_iso is the last wet point's
+    # start time; extend by one interval length to represent the interval end.
+    if raining and last_wet_index is not None:
+        end_ts = points[last_wet_index][0] + _step_seconds(last_wet_index)
+        stop_iso = dt_util.utc_from_timestamp(end_ts).isoformat()
 
     def parts(iso: str) -> tuple[str, str, str, str]:
         from .formatting import _MONTHS_SV, _WEEKDAYS_SV

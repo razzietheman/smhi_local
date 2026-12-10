@@ -88,16 +88,29 @@ async def async_collect_layers(
             logger.warning("SMHI ice observations failed: %s", ex)
         return None
 
-    snow_task = asyncio.create_task(fetch_snow1g(url))
-    fire_task = asyncio.create_task(fetch_fire(fire_url))
-    warnings_task = asyncio.create_task(fetch_warnings(warnings_url))
-    strang_task = asyncio.create_task(fetch_strang(lat, lon))
-    water_task = asyncio.create_task(_water_task())
-    ice_task = asyncio.create_task(_ice_task())
-
-    snow, fire, warnings_payload, strang, water, ice = await asyncio.gather(
-        snow_task, fire_task, warnings_task, strang_task, water_task, ice_task
+    results = await asyncio.gather(
+        fetch_snow1g(url),
+        fetch_fire(fire_url),
+        fetch_warnings(warnings_url),
+        fetch_strang(lat, lon),
+        _water_task(),
+        _ice_task(),
+        return_exceptions=True,
     )
+
+    def _result_or_none(name: str, value: Any) -> Any:
+        if isinstance(value, BaseException):
+            report_error(name, f"{type(value).__name__}: {value}")
+            logger.warning("SMHI %s layer failed unexpectedly: %s", name, value)
+            return None
+        return value
+
+    snow = _result_or_none("snow", results[0])
+    fire = _result_or_none("fire", results[1])
+    warnings_payload = _result_or_none("warnings", results[2])
+    strang = _result_or_none("strang", results[3])
+    water = _result_or_none("water", results[4])
+    ice = _result_or_none("ice", results[5])
 
     snow_ok = False
     fire_ok = False

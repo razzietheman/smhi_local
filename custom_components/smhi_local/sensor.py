@@ -11,25 +11,20 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
-
-try:
-    from homeassistant.helpers.entity import EntityCategory as EntityCategory
-except ImportError:  # pragma: no cover
-    from enum import StrEnum
-
-    class EntityCategory(StrEnum):  # type: ignore[no-redef]
-        DIAGNOSTIC = "diagnostic"
-
 
 from .const import (
     CONF_ENABLE_ICE,
     CONF_ENABLE_WATER,
     CONF_NAME,
     CONF_WATER_SOURCE,
+    DATA_STATUS_CURRENT,
+    DATA_STATUS_NONE,
     DATA_STATUS_SENSOR_TYPES,
+    DATA_STATUS_STALE,
     DEFAULT_NAME,
     DERIVED_SENSOR_TYPES,
     DISABLED_VALUE,
@@ -88,16 +83,23 @@ async def async_setup_entry(
         SmhiWarningSensor(coordinator, entry, name, desc)
         for desc in WARNING_SENSOR_TYPES
     )
-    # Always create water/ice sensors so disabled features show a clear state
-    # (DISABLED_VALUE) instead of orphaned/unavailable entities after reload.
-    entities.extend(
-        SmhiWaterSensor(coordinator, entry, name, desc)
-        for desc in WATER_SENSOR_TYPES
-    )
-    entities.extend(
-        SmhiIceSensor(coordinator, entry, name, desc)
-        for desc in ICE_SENSOR_TYPES
-    )
+    # Create water/ice sensors when enabled, or when they already exist in the
+    # entity registry (feature was enabled before). This avoids orphaned UI
+    # entities while keeping "disabled" state for previously-enabled features.
+    from homeassistant.helpers import entity_registry as er
+
+    ent_reg = er.async_get(hass)
+    water_enabled = bool(entry.options.get(CONF_ENABLE_WATER, False)) and entry.options.get(CONF_WATER_SOURCE) != WATER_SOURCE_OFF
+    for desc in WATER_SENSOR_TYPES:
+        uid = f"{entry.entry_id}_water_{desc['key']}"
+        if water_enabled or ent_reg.async_get_entity_id("sensor", DOMAIN, uid):
+            entities.append(SmhiWaterSensor(coordinator, entry, name, desc))
+
+    ice_enabled = bool(entry.options.get(CONF_ENABLE_ICE, False))
+    for desc in ICE_SENSOR_TYPES:
+        uid = f"{entry.entry_id}_ice_{desc['key']}"
+        if ice_enabled or ent_reg.async_get_entity_id("sensor", DOMAIN, uid):
+            entities.append(SmhiIceSensor(coordinator, entry, name, desc))
     entities.extend(
         SmhiStatusSensor(coordinator, entry, name, desc)
         for desc in DATA_STATUS_SENSOR_TYPES
@@ -591,6 +593,8 @@ class SmhiStatusSensor(CoordinatorEntity[SmhiLocalCoordinator], SensorEntity):
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [DATA_STATUS_CURRENT, DATA_STATUS_STALE, DATA_STATUS_NONE]
 
     def __init__(
         self,

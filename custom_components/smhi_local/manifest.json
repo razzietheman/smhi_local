@@ -16,5 +16,9 @@
   "loggers": ["custom_components.smhi_local"],
   "quality_scale": "custom",
   "requirements": [],
+<<<<<<< HEAD
   "version": "1.6.7"
+=======
+  "version": "1.6.8"
+>>>>>>> aa13730 (Hotfix Release V 1.6.8)
 }
