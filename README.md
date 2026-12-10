@@ -4,12 +4,6 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-<<<<<<< HEAD
-> **Status:** 1.6.7 (lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
-=======
-> **Status:** 1.6.8 (hotfix, lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
->>>>>>> aa13730 (Hotfix Release V 1.6.8)
-
 ---
 
 ## Vad integrationen ger
