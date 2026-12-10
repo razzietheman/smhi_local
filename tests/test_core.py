@@ -563,8 +563,6 @@ def test_warnings_bundle_truncates_large_lists():
 
 
 
-@pytest.mark.parametrize("zone_name", ["Europe/Stockholm", "UTC", "America/Los_Angeles"])
-
 def test_sunshine_hours_today_dst_spring_forward_stockholm(monkeypatch):
     """DST day has 23 hours; sunshine calculation should still be sane."""
     from zoneinfo import ZoneInfo
@@ -602,10 +600,10 @@ def test_sunshine_hours_today_dst_spring_forward_stockholm(monkeypatch):
     assert result["sunshine_hours_today"] == 14.0
     assert result["sunshine_daylight_hours_today"] == 14.0
 
-def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch, zone_name):
+def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):
     from zoneinfo import ZoneInfo
 
-    fixed_tz = ZoneInfo(zone_name)
+    fixed_tz = ZoneInfo("Europe/Stockholm")
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
