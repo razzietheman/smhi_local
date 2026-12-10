@@ -28,12 +28,17 @@ def auto_enable_custom_integrations(request):
 
 
 @pytest.fixture(autouse=True)
-def _ha_timezone():
+def _ha_timezone(request):
     """Make tests deterministic regardless of host timezone.
 
     Default to Europe/Stockholm (integration target locale). Tests that need
     another zone should set it explicitly.
     """
+    # Ensure teardown runs before HA plugin's verify_cleanup, which asserts
+    # that DEFAULT_TIME_ZONE is datetime.UTC.
+    if "verify_cleanup" in request.fixturenames:
+        request.getfixturevalue("verify_cleanup")
+
     try:
         from homeassistant.util import dt as dt_util
 
@@ -41,15 +46,16 @@ def _ha_timezone():
         dt_util.set_default_time_zone(ZoneInfo("Europe/Stockholm"))
     except Exception:
         original = None
-        dt_util = None
     yield
-    if original is not None:
-        try:
-            from homeassistant.util import dt as dt_util
+    try:
+        from homeassistant.util import dt as dt_util
 
+        if original is not None:
             dt_util.set_default_time_zone(original)
-        except Exception:
-            pass
+        else:
+            dt_util.set_default_time_zone(dt_util.UTC)
+    except Exception:
+        pass
 
 
 @pytest.fixture(autouse=True)

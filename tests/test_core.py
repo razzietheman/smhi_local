@@ -189,10 +189,10 @@ def local_iso(days_ahead: int, hour: int) -> str:
     return base_local.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
 
-def _set_tz(monkeypatch, zone: str):
+def _set_tz(zone: str):
     from zoneinfo import ZoneInfo
 
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", ZoneInfo(zone))
+    dt_util.set_default_time_zone(ZoneInfo(zone))
 
 
 def test_relative_when_sv_uses_morgon_not_formiddag_at_six():
@@ -206,8 +206,8 @@ def test_relative_when_sv_uses_morgon_not_formiddag_at_six():
 
 
 @pytest.mark.parametrize("zone", ["Europe/Stockholm", "UTC", "America/Los_Angeles", "Asia/Tokyo"])
-def test_relative_when_sv_is_timezone_safe(monkeypatch, zone):
-    _set_tz(monkeypatch, zone)
+def test_relative_when_sv_is_timezone_safe(zone):
+    _set_tz(zone)
     # Build explicit local times so the day-part logic is verified in that zone.
     local_day = dt_util.as_local(dt_util.now()) + dt.timedelta(days=1)
     def at(hour):
@@ -323,7 +323,7 @@ def test_sunshine_hours_today_counts_only_daylight(monkeypatch, zone_name):
     fixed_tz = ZoneInfo(zone_name)
     # Fixed local noon on a normal (non-DST-transition) day.
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=fixed_tz)
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
+    dt_util.set_default_time_zone(fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     # Force _is_night to a simple deterministic rule for the test.
@@ -357,7 +357,7 @@ def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeyp
 
     fixed_tz = ZoneInfo("Europe/Stockholm")
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # 14:00 local CEST
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
+    dt_util.set_default_time_zone(fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
@@ -573,7 +573,7 @@ def test_sunshine_hours_today_dst_spring_forward_stockholm(monkeypatch):
     fixed_tz = ZoneInfo("Europe/Stockholm")
     # 2026-03-29 is spring forward in Stockholm (CET->CEST). Local noon exists.
     fixed_now = dt.datetime(2026, 3, 29, 10, 0, tzinfo=UTC)  # 12:00 local CEST
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
+    dt_util.set_default_time_zone(fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
@@ -608,7 +608,7 @@ def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):
 
     fixed_tz = ZoneInfo("Europe/Stockholm")
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
+    dt_util.set_default_time_zone(fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))

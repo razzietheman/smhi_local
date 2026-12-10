@@ -224,10 +224,10 @@ def test_daily_forecast_uses_midday_representative_and_sums_precip():
 
 
 @pytest.mark.parametrize("zone", ["Europe/Stockholm", "UTC", "America/Los_Angeles"])
-def test_daily_forecast_uses_midday_representative_timezone_safe(monkeypatch, zone):
+def test_daily_forecast_uses_midday_representative_timezone_safe(zone):
     from custom_components.smhi_local.weather import SmhiWeatherEntity
 
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", ZoneInfo(zone))
+    dt_util.set_default_time_zone(ZoneInfo(zone))
 
     # Pick a fixed local day and build points from local time. This catches
     # regressions where UTC date boundaries leak into local-day grouping.
