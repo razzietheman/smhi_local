@@ -131,6 +131,10 @@ from .const import (
     WATER_SOURCE_AUTO,
     WATER_SOURCE_OFF,
 )
+
+# Backward-compatible function aliases used by tests/monkeypatching.
+from .derived_forecast import _precip_type_label as _precip_type_label  # noqa: E402
+from .derived_forecast import _snow_share_text as _snow_share_text  # noqa: E402
 from .observation_helpers import (
     apply_ice_cache_result,
     apply_water_cache_result,
