@@ -121,7 +121,7 @@ Vatten/is-sensorer skapas när funktionen är aktiverad, eller om sensorn redan 
 - **Molntyp/molnhöjd är heuristiska:** användbara som vägledning, inte flyg-/meteorologicertifikat.
 - **Vatten/is är stationsberoende:** närmaste station väljs automatiskt (eller manuellt ID). Säsongsdata kan saknas.
 - **Varningar:** default är punkt-i-polygon (rekommenderas). `all` kan ge många varningar.
-- **Vatten/is när avstängt:** tidigare aktiverade entiteter finns kvar men blir `unavailable` när funktionen slås av (renare för statistik än textvärden).
+- **Vatten/is när avstängt:** tidigare aktiverade entiteter finns kvar men visar översatt `Ej aktiverad` när funktionen slås av (för att inte bli orphaned).
 - **Entity-ID/namn:** integrationen använder `has_entity_name`; unika ID:n är stabila, men visningsnamn kan skilja från äldre versioner.
 
 ---
@@ -131,7 +131,7 @@ Vatten/is-sensorer skapas när funktionen är aktiverad, eller om sensorn redan 
 **Fokus:** finslipning efter 1.6.8 — teststabilitet, tydligare release-dokumentation och renare beteende när vatten/is stängs av.
 
 - **Tester/tidszon:** testet för dagdelar i `test_core.py` använder nu HA-tidszon (`dt_util.now()`/`as_local`) i stället för datorns lokala systemtid, vilket gör testerna mindre känsliga för lokal `TZ`.
-- **Water/ice när avstängt (renare för statistik):** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) men blir `unavailable` när funktionen stängs av, i stället för att byta till textvärde i numeriska sensorer.
+- **Vatten/is när avstängt:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och visar översatt `Ej aktiverad` när funktionen stängs av, i stället för att bli orphaned/`unavailable`.
 - **Config flow-kompatibilitet (nyare HA):** optionsflödet hanterar att `config_entry` kan vara otillgänglig/ValueError i nyare Home Assistant-versioner (läsning/sättning i init-läge) via fallback.
 - **CI/testmiljö:** pytest/conftest och workflow-beroenden justerades för stabilare körning på Python 3.13/HA-testmiljö.
 - **README/release notes:** korrigerade motsägelser om vatten/is och `data_status`, och dokumenterade breaking changes tydligt.
@@ -150,7 +150,7 @@ Vatten/is-sensorer skapas när funktionen är aktiverad, eller om sensorn redan 
 
 - **Fix: underkylt regn/duggregn vs snöandel:** `Nästa nederbörd` och `Snöandel nästa nederbörd` kunde visa motsägelse (t.ex. `Underkylt regn` + `71% snö`). För rena regn/duggregn/underkylt regn/underkylt duggregn-kategorier visas nu snöandel som `Ej tillämpligt`. Snöblandat regn/snö fortsätter visa snöandel.
 - **Fix: nästa nederbörd – sluttid:** perioden slutar nu vid starttiden för första torra punkt efter intervallet (eller förlängs med infererad steglängd om serien slutar mitt i en våt period), i stället för att sluta vid sista våta punktens start.
-- **Fix: vatten/is-sensorer vid avstängning:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och blir `unavailable` när funktionen är av, i stället för att bli orphaned eller blanda textvärden i numerisk statistik.
+- **Fix: vatten/is-sensorer vid avstängning:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och visar översatt `Ej aktiverad` när funktionen är av, i stället för att bli orphaned eller `unavailable`.
 - **Fix: väder-`condition` utan data:** returnerar nu `None` i stället för felaktig fallback till `cloudy`.
 - **Robustare lagerhämtning:** ett oväntat fel i ett datalager kraschar inte hela uppdateringen (per-lager felhantering).
 - **Datastatus översättningsbar:** maskinella värden (`current`/`stale`/`no_data`) med översättningar i UI (`Aktuell`/`Gammal data`/`Ingen data`).
@@ -273,7 +273,7 @@ In options you can control:
 - **Water observations** on/off, source (`auto`/hydro/ocean), and optional station ID
 - **Ice observations** on/off and optional station ID
 
-Water/ice sensors are created when the feature is enabled, or when the sensor already exists from before (the feature was enabled previously). When disabled, previously enabled sensors become `unavailable` (cleaner for statistics than mixing text values), but they are not left orphaned in the UI.
+Water/ice sensors are created when the feature is enabled, or when the sensor already exists from before (the feature was enabled previously). When disabled, previously enabled sensors show a translated `Not enabled`/disabled state (available, with no unit) instead of becoming orphaned or unavailable.
 
 ---
 
@@ -320,7 +320,7 @@ Water/ice sensors are created when the feature is enabled, or when the sensor al
 - **Cloud type/height are heuristics:** useful guidance, not certified meteorological measurements.
 - **Water/ice are station-dependent:** nearest station is selected automatically (or by manual ID). Seasonal data may be missing.
 - **Warnings:** default is point-in-polygon (recommended). `all` can produce many warnings.
-- **Water/ice when disabled:** previously enabled entities remain but become `unavailable` when the feature is turned off (cleaner for statistics than text values).
+- **Water/ice when disabled:** previously enabled entities remain but show a translated `Not enabled`/disabled state when the feature is turned off (so they are not orphaned).
 - **Entity IDs/names:** the integration uses `has_entity_name`; unique IDs are stable, but display names may differ from older versions.
 
 ---
@@ -330,7 +330,7 @@ Water/ice sensors are created when the feature is enabled, or when the sensor al
 **Focus:** polish after 1.6.8 — test stability, clearer release documentation, and cleaner behavior when water/ice is disabled.
 
 - **Tests/timezone:** the day-part test in `test_core.py` now uses HA timezone (`dt_util.now()`/`as_local`) instead of the machine's local system time, making tests less sensitive to local `TZ`.
-- **Water/ice when disabled (cleaner for statistics):** previously enabled water/ice sensors are kept (created when present in the entity registry) but become `unavailable` when the feature is turned off, instead of switching to text values in numeric sensors.
+- **Water/ice when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and show a translated `Not enabled`/disabled state when the feature is turned off, instead of becoming orphaned or unavailable.
 - **Config flow compatibility (newer HA):** the options flow handles `config_entry` being unavailable/raising `ValueError` in newer Home Assistant versions (access during init) via fallback.
 - **CI/test environment:** pytest/conftest and workflow dependencies were adjusted for more stable runs on Python 3.13/HA test environments.
 - **README/release notes:** fixed contradictions around water/ice and `data_status`, and documented breaking changes clearly.
@@ -349,7 +349,7 @@ Water/ice sensors are created when the feature is enabled, or when the sensor al
 
 - **Fix: freezing rain/drizzle vs snow share:** `Next precipitation` and `Snow share next precipitation` could contradict each other (e.g. `Underkylt regn` + `71% snö`). For pure rain/drizzle/freezing rain/freezing drizzle categories, snow share now reports `Ej tillämpligt` (not applicable). Mixed snow/rain and snow still report snow share.
 - **Fix: next precipitation end time:** the period now ends at the start time of the first dry point after the interval (or is extended by inferred step length if the series ends during a wet run), instead of ending at the last wet point's start.
-- **Fix: water/ice sensors when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and become `unavailable` when the feature is off, instead of becoming orphaned or mixing text values into numeric statistics.
+- **Fix: water/ice sensors when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and show a translated `Not enabled` state when the feature is off, instead of becoming orphaned or unavailable.
 - **Fix: weather `condition` with missing data:** now returns `None` instead of incorrectly falling back to `cloudy`.
 - **More robust layer fetching:** an unexpected failure in one data layer no longer crashes the whole update (per-layer error handling).
 - **Data status translatable:** machine values (`current`/`stale`/`no_data`) with UI translations (`Current`/`Stale data`/`No data`).
