@@ -34,11 +34,15 @@ def enable_event_loop_debug():
     asyncio.get_event_loop() when no current loop exists, which raises.
     Provide a compatible debug-enabled loop for tests.
     """
-    try:
-        loop = asyncio.get_event_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
     try:
         loop.set_debug(True)
     except Exception:

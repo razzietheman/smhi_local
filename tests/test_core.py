@@ -5,6 +5,7 @@ import datetime as dt
 import importlib
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import coordinator as coord_module
 from custom_components.smhi_local.const import (
@@ -184,8 +185,8 @@ def test_data_is_stale_uses_last_success_and_ttl():
 
 def local_iso(days_ahead: int, hour: int) -> str:
     """ISO timestamp for a local date/hour (used by day-part tests)."""
-    base = dt.datetime.now().astimezone() + dt.timedelta(days=days_ahead)
-    return base.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
+    base_local = dt_util.as_local(dt_util.now()) + dt.timedelta(days=days_ahead)
+    return base_local.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
 
 def test_relative_when_sv_uses_morgon_not_formiddag_at_six():

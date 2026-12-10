@@ -4,7 +4,7 @@
 
 Den här integrationen är byggd för dig som vill ha mer än en enkel väderikon. Den försöker svara på praktiska frågor som: *Blir det regn snart? Hur mycket kommer nästa 12 timmar? Är det risk för åska, dålig sikt eller gräsbrand? Hur ligger vattennivån eller isen vid närmaste station?* Samtidigt är den ärlig med att en del värden är modellberäkningar och uppskattningar, inte exakta mätningar på din tomt.
 
-> **Status:** 1.6.8 (hotfix, lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
+> **Status:** 1.6.9 (release, lokalt förberedd, ej pushad) · Minsta Home Assistant: **2024.11.0**.
 
 ---
 
@@ -74,7 +74,7 @@ I alternativ kan du styra:
 - **Vattenobservationer** på/av, källa (`auto`/hydro/ocean) och valfritt stations-ID
 - **Isobservationer** på/av och valfritt stations-ID
 
-Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna `Ej aktiverad` (tillgängliga) i stället för att bli otillgängliga/orphaned.
+Vatten/is-sensorer skapas när funktionen är aktiverad, eller om sensorn redan finns sedan tidigare (funktionen har varit aktiverad tidigare). När funktionen är avstängd blir tidigare aktiverade sensorer `unavailable` (i stället för att blandas som textvärde i statistik), men de lämnas inte orphaned i UI.
 
 ---
 
@@ -108,7 +108,7 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 - Istjocklek, station, observationstid/status
 
 ### Diagnostik/status
-- **Datastatus** (`Aktuell` / `Gammal data` / `Ingen data`) + tidsstämplar/ålder
+- **Datastatus** (`current` / `stale` / `no_data`, visas som `Aktuell` / `Gammal data` / `Ingen data` i UI) + tidsstämplar/ålder
 - Prognosens skapad/referenstid/modellpunkt (diagnostik; vissa är avstängda som standard)
 
 ---
@@ -121,10 +121,28 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 - **Molntyp/molnhöjd är heuristiska:** användbara som vägledning, inte flyg-/meteorologicertifikat.
 - **Vatten/is är stationsberoende:** närmaste station väljs automatiskt (eller manuellt ID). Säsongsdata kan saknas.
 - **Varningar:** default är punkt-i-polygon (rekommenderas). `all` kan ge många varningar.
-- **Vatten/is när avstängt:** entiteterna finns kvar men visar `Ej aktiverad` tills funktionen slås på.
+- **Vatten/is när avstängt:** tidigare aktiverade entiteter finns kvar men blir `unavailable` när funktionen slås av (renare för statistik än textvärden).
 - **Entity-ID/namn:** integrationen använder `has_entity_name`; unika ID:n är stabila, men visningsnamn kan skilja från äldre versioner.
 
 ---
+
+## Nytt i 1.6.9
+
+**Fokus:** finslipning efter 1.6.8 — teststabilitet, tydligare release-dokumentation och renare beteende när vatten/is stängs av.
+
+- **Tester/tidszon:** testet för dagdelar i `test_core.py` använder nu HA-tidszon (`dt_util.now()`/`as_local`) i stället för datorns lokala systemtid, vilket gör testerna mindre känsliga för lokal `TZ`.
+- **Water/ice när avstängt (renare för statistik):** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) men blir `unavailable` när funktionen stängs av, i stället för att byta till textvärde i numeriska sensorer.
+- **Config flow-kompatibilitet (nyare HA):** optionsflödet hanterar att `config_entry` kan vara otillgänglig/ValueError i nyare Home Assistant-versioner (läsning/sättning i init-läge) via fallback.
+- **CI/testmiljö:** pytest/conftest och workflow-beroenden justerades för stabilare körning på Python 3.13/HA-testmiljö.
+- **README/release notes:** korrigerade motsägelser om vatten/is och `data_status`, och dokumenterade breaking changes tydligt.
+
+**Breaking (från 1.6.8):** `data_status` använder maskinvärden `current`/`stale`/`no_data` (tidigare svenska strängar som `"Aktuell"`/`"Gammal data"`/`"Ingen data"`). UI visar fortfarande översatta texter, men automationer/templates som jämför mot gamla svenska värden måste uppdateras.
+
+### Verifiering (1.6.9)
+
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- `python3 -m py_compile` på ändrade moduler/tester → **OK**
+- Full `pytest`/`mypy` mot Home Assistant-miljö körs i CI (miljön här saknar full HA-testmiljö lokalt).
 
 ## Nytt i 1.6.8 (hotfix)
 
@@ -132,10 +150,12 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 - **Fix: underkylt regn/duggregn vs snöandel:** `Nästa nederbörd` och `Snöandel nästa nederbörd` kunde visa motsägelse (t.ex. `Underkylt regn` + `71% snö`). För rena regn/duggregn/underkylt regn/underkylt duggregn-kategorier visas nu snöandel som `Ej tillämpligt`. Snöblandat regn/snö fortsätter visa snöandel.
 - **Fix: nästa nederbörd – sluttid:** perioden slutar nu vid starttiden för första torra punkt efter intervallet (eller förlängs med infererad steglängd om serien slutar mitt i en våt period), i stället för att sluta vid sista våta punktens start.
-- **Fix: vatten/is-sensorer vid avstängning:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och visar översatt **Ej aktiverad** när funktionen är av, i stället för att bli orphaned eller `unavailable`.
+- **Fix: vatten/is-sensorer vid avstängning:** tidigare aktiverade vatten/is-sensorer behålls (skapas om de finns i entitetsregistret) och blir `unavailable` när funktionen är av, i stället för att bli orphaned eller blanda textvärden i numerisk statistik.
 - **Fix: väder-`condition` utan data:** returnerar nu `None` i stället för felaktig fallback till `cloudy`.
 - **Robustare lagerhämtning:** ett oväntat fel i ett datalager kraschar inte hela uppdateringen (per-lager felhantering).
-- **Datastatus översättningsbar:** maskinella värden (`current`/`stale`/`no_data`) med översättningar i UI.
+- **Datastatus översättningsbar:** maskinella värden (`current`/`stale`/`no_data`) med översättningar i UI (`Aktuell`/`Gammal data`/`Ingen data`).
+
+**Breaking (1.6.8):** `data_status` använder nu maskinvärden `current`/`stale`/`no_data` (tidigare svenska strängar som `"Aktuell"`/`"Gammal data"`/`"Ingen data"`). UI visar fortfarande översatta texter, men automationer/templates som jämför mot gamla svenska värden måste uppdateras.
 
 ### Verifiering (1.6.8)
 
@@ -183,7 +203,7 @@ Licens: MIT (se [LICENSE](LICENSE)).
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
 
-> **Status:** 1.6.8 (hotfix, locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
+> **Status:** 1.6.9 (release, locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
 
 ---
 
@@ -253,7 +273,7 @@ In options you can control:
 - **Water observations** on/off, source (`auto`/hydro/ocean), and optional station ID
 - **Ice observations** on/off and optional station ID
 
-Water/ice sensors are always created. When the feature is disabled, they show `Ej aktiverad` (available) instead of becoming unavailable/orphaned.
+Water/ice sensors are created when the feature is enabled, or when the sensor already exists from before (the feature was enabled previously). When disabled, previously enabled sensors become `unavailable` (cleaner for statistics than mixing text values), but they are not left orphaned in the UI.
 
 ---
 
@@ -287,7 +307,7 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 - Ice thickness, station, observation time/status
 
 ### Diagnostics/status
-- **Data status** (`Current` / `Stale` / `No data` in Swedish values today) + timestamps/age
+- **Data status** (`current` / `stale` / `no_data`, shown as `Current` / `Stale data` / `No data` in UI) + timestamps/age
 - Forecast created/reference/model point (diagnostic; some disabled by default)
 
 ---
@@ -300,10 +320,28 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 - **Cloud type/height are heuristics:** useful guidance, not certified meteorological measurements.
 - **Water/ice are station-dependent:** nearest station is selected automatically (or by manual ID). Seasonal data may be missing.
 - **Warnings:** default is point-in-polygon (recommended). `all` can produce many warnings.
-- **Water/ice when disabled:** entities remain but show `Ej aktiverad` until the feature is enabled.
+- **Water/ice when disabled:** previously enabled entities remain but become `unavailable` when the feature is turned off (cleaner for statistics than text values).
 - **Entity IDs/names:** the integration uses `has_entity_name`; unique IDs are stable, but display names may differ from older versions.
 
 ---
+
+## What’s new in 1.6.9
+
+**Focus:** polish after 1.6.8 — test stability, clearer release documentation, and cleaner behavior when water/ice is disabled.
+
+- **Tests/timezone:** the day-part test in `test_core.py` now uses HA timezone (`dt_util.now()`/`as_local`) instead of the machine's local system time, making tests less sensitive to local `TZ`.
+- **Water/ice when disabled (cleaner for statistics):** previously enabled water/ice sensors are kept (created when present in the entity registry) but become `unavailable` when the feature is turned off, instead of switching to text values in numeric sensors.
+- **Config flow compatibility (newer HA):** the options flow handles `config_entry` being unavailable/raising `ValueError` in newer Home Assistant versions (access during init) via fallback.
+- **CI/test environment:** pytest/conftest and workflow dependencies were adjusted for more stable runs on Python 3.13/HA test environments.
+- **README/release notes:** fixed contradictions around water/ice and `data_status`, and documented breaking changes clearly.
+
+**Breaking (from 1.6.8):** `data_status` now uses machine values `current`/`stale`/`no_data` (previously Swedish strings like `"Aktuell"`/`"Gammal data"`/`"Ingen data"`). The UI still shows translated labels, but automations/templates comparing against the old Swedish values must be updated.
+
+### Verification (1.6.9)
+
+- `/tmp/smhi_ruff_venv/bin/ruff check .` → **All checks passed!**
+- `python3 -m py_compile` on changed modules/tests → **OK**
+- Full `pytest`/`mypy` against a Home Assistant environment runs in CI (this environment does not have a full HA test environment locally).
 
 ## What’s new in 1.6.8 (hotfix)
 
@@ -311,10 +349,12 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 - **Fix: freezing rain/drizzle vs snow share:** `Next precipitation` and `Snow share next precipitation` could contradict each other (e.g. `Underkylt regn` + `71% snö`). For pure rain/drizzle/freezing rain/freezing drizzle categories, snow share now reports `Ej tillämpligt` (not applicable). Mixed snow/rain and snow still report snow share.
 - **Fix: next precipitation end time:** the period now ends at the start time of the first dry point after the interval (or is extended by inferred step length if the series ends during a wet run), instead of ending at the last wet point's start.
-- **Fix: water/ice sensors when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and show a translated **Not enabled** state when the feature is off, instead of becoming orphaned or `unavailable`.
+- **Fix: water/ice sensors when disabled:** previously enabled water/ice sensors are kept (created when present in the entity registry) and become `unavailable` when the feature is off, instead of becoming orphaned or mixing text values into numeric statistics.
 - **Fix: weather `condition` with missing data:** now returns `None` instead of incorrectly falling back to `cloudy`.
 - **More robust layer fetching:** an unexpected failure in one data layer no longer crashes the whole update (per-layer error handling).
-- **Data status translatable:** machine values (`current`/`stale`/`no_data`) with UI translations.
+- **Data status translatable:** machine values (`current`/`stale`/`no_data`) with UI translations (`Current`/`Stale data`/`No data`).
+
+**Breaking (1.6.8):** `data_status` now uses machine values `current`/`stale`/`no_data` (previously Swedish strings like `"Aktuell"`/`"Gammal data"`/`"Ingen data"`). The UI still shows translated labels, but automations/templates comparing against the old Swedish values must be updated.
 
 ### Verification (1.6.8)
 
