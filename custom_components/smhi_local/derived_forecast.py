@@ -240,13 +240,8 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
     for e in series:
         if not e:
             continue
-<<<<<<< HEAD
-        dt = _parse_dt(e.get("time"))
-        if dt is None:
-=======
         dt = dt_util.parse_datetime(e.get("time", ""))
         if dt is None or "data" not in e:
->>>>>>> aa13730 (Hotfix Release V 1.6.8)
             continue
         amount = _precip_event_value(e["data"])
         points.append((dt.timestamp(), e["time"], amount is not None))
