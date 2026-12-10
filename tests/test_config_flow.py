@@ -89,7 +89,7 @@ def _set_config_entry(flow, entry):
     """
     try:
         flow.config_entry = entry
-    except (AttributeError, RuntimeError):
+    except (AttributeError, RuntimeError, ValueError):
         # Newer HA stores it internally; fall back to private attribute.
         flow._config_entry = entry
 

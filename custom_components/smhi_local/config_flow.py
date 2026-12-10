@@ -160,7 +160,13 @@ class SmhiLocalOptionsFlow(config_entries.OptionsFlow):
         ``OptionsFlow.config_entry`` was added in HA 2024.11. Older supported
         releases use the config entry id as the flow handler instead.
         """
-        entry = getattr(self, "config_entry", None)
+        # Newer HA blocks access to config_entry before initialization; treat as absent.
+        try:
+            entry = self.config_entry
+        except (AttributeError, RuntimeError, ValueError):
+            entry = None
+        if entry is None:
+            entry = getattr(self, "_config_entry", None)
         if entry is None:
             entries = getattr(getattr(self, "hass", None), "config_entries", None)
             if entries is not None:
