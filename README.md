@@ -124,7 +124,6 @@ Vatten/is-sensorer skapas alltid. När funktionen är avstängd visar sensorerna
 
 ---
 
-<<<<<<< HEAD
 ## Nytt i 1.6.7
 
 **Fokus:** säker intern kodstädning/refaktorering för tydligare domängränser och underhållbarhet (ingen avsiktlig ändring av prognoslogik eller användarsynligt beteende).
@@ -194,12 +193,6 @@ Licens: MIT (se [LICENSE](LICENSE)).
 **SMHI Local** is a custom Home Assistant integration that fetches point forecasts and local observation/risk data from SMHI Open Data and turns it into something practical: sensors, a weather entity, and inputs for automations, dashboards, and day-to-day decisions.
 
 This integration is built for people who want more than a basic weather icon. It tries to answer practical questions like: *Will it rain soon? How much in the next 12 hours? Is there thunder, poor visibility, or grass-fire risk? What is the water level or ice thickness at the nearest station?* At the same time, it is honest about uncertainty: some values are model-derived estimates, not exact measurements at your exact location.
-
-<<<<<<< HEAD
-> **Status:** 1.6.7 (locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
-=======
-> **Status:** 1.6.8 (hotfix, locally prepared, not pushed) · Minimum Home Assistant: **2024.11.0**.
->>>>>>> aa13730 (Hotfix Release V 1.6.8)
 
 ---
 
@@ -321,7 +314,6 @@ Water/ice sensors are always created. When the feature is disabled, they show `E
 
 ---
 
-<<<<<<< HEAD
 ## What’s new in 1.6.7
 
 **Focus:** safe internal cleanup/refactoring for clearer domain boundaries and maintainability (no intended forecast-logic or user-visible behavior change).
