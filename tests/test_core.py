@@ -17,7 +17,7 @@ UTC = dt.UTC
 
 
 def iso(offset_minutes: float) -> str:
-    return (dt.datetime.now(UTC) + dt.timedelta(minutes=offset_minutes)).isoformat()
+    return (dt_util.now() + dt.timedelta(minutes=offset_minutes)).isoformat()
 
 
 def test_normalize_snow1g_entry():
@@ -89,7 +89,7 @@ def test_cloud_altitude_respects_time_window():
         {"time": iso(10), "data": {"cloud_base_altitude": 1000}},
         {"time": iso(CLOUD_LOOKAHEAD_MINUTES + 60), "data": {"cloud_base_altitude": 9000}},
     ]
-    now_ts = dt.datetime.now(UTC).timestamp()
+    now_ts = dt_util.now().timestamp()
     assert coord_module._cloud_altitude_from_series(series, "cloud_base_altitude", now_ts) == 1000
 
     only_far = series[1:]
@@ -189,6 +189,12 @@ def local_iso(days_ahead: int, hour: int) -> str:
     return base_local.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
 
+def _set_tz(monkeypatch, zone: str):
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", ZoneInfo(zone))
+
+
 def test_relative_when_sv_uses_morgon_not_formiddag_at_six():
     assert "bitti" in coord_module._relative_when_sv(local_iso(1, 6))
     assert "förmiddag" not in coord_module._relative_when_sv(local_iso(1, 6))
@@ -197,6 +203,20 @@ def test_relative_when_sv_uses_morgon_not_formiddag_at_six():
     assert "eftermiddag" in coord_module._relative_when_sv(local_iso(1, 14))
     assert "kväll" in coord_module._relative_when_sv(local_iso(1, 20))
     assert "natt" in coord_module._relative_when_sv(local_iso(1, 3))
+
+
+@pytest.mark.parametrize("zone", ["Europe/Stockholm", "UTC", "America/Los_Angeles", "Asia/Tokyo"])
+def test_relative_when_sv_is_timezone_safe(monkeypatch, zone):
+    _set_tz(monkeypatch, zone)
+    # Build explicit local times so the day-part logic is verified in that zone.
+    local_day = dt_util.as_local(dt_util.now()) + dt.timedelta(days=1)
+    def at(hour):
+        return local_day.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat()
+    assert "bitti" in coord_module._relative_when_sv(at(6))
+    assert "förmiddag" in coord_module._relative_when_sv(at(10))
+    assert "eftermiddag" in coord_module._relative_when_sv(at(14))
+    assert "kväll" in coord_module._relative_when_sv(at(20))
+    assert "natt" in coord_module._relative_when_sv(at(3))
 
 
 def test_precip_event_value_requires_real_rain_not_only_ensemble_mean():
@@ -239,7 +259,7 @@ def test_precip_period_text_includes_ongoing_rain():
 
 
 def test_precip_period_text_ignores_low_probability_drizzle():
-    now_ts = dt.datetime.now(UTC).timestamp()
+    now_ts = dt_util.now().timestamp()
     low_probability = {
         "precipitation_amount_mean": 0.8,
         "precipitation_amount_mean_deterministic": 0.0,
@@ -255,7 +275,7 @@ def test_precip_period_text_ignores_low_probability_drizzle():
 
 
 def test_precip_period_text_stops_at_first_dry_point():
-    now_ts = dt.datetime.now(UTC).timestamp()
+    now_ts = dt_util.now().timestamp()
     wet = {"precipitation_amount_mean_deterministic": 0.3}
     series = [
         {"time": iso(60), "data": wet},
@@ -293,21 +313,25 @@ def test_sunshine_factor_blocks_thick_clouds_and_precip():
 
 
 
-def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
-    from homeassistant.util import dt as dt_util
+@pytest.mark.parametrize("zone_name", ["Europe/Stockholm", "UTC", "America/Los_Angeles"])
+def test_sunshine_hours_today_counts_only_daylight(monkeypatch, zone_name):
+    from zoneinfo import ZoneInfo
 
-    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
-    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # 14:00 local in fixed tz
+    fixed_tz = ZoneInfo(zone_name)
+    # Fixed local noon on a normal (non-DST-transition) day.
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=fixed_tz)
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     # Force _is_night to a simple deterministic rule for the test.
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
 
+    local_day = fixed_now.replace(hour=0, minute=0, second=0, microsecond=0)
     series = []
     for hour in range(0, 24):
         series.append(
             {
-                "time": dt.datetime(2026, 6, 20, hour, 0, tzinfo=UTC).isoformat(),
+                "time": local_day.replace(hour=hour).isoformat(),
                 "data": {
                     "cloud_area_fraction": 0,
                     "low_type_cloud_area_fraction": 0,
@@ -326,10 +350,11 @@ def test_sunshine_hours_today_counts_only_daylight(monkeypatch):
 
 
 def test_sunshine_hours_today_prefers_strang_and_adds_forecast_remainder(monkeypatch):
-    from homeassistant.util import dt as dt_util
+    from zoneinfo import ZoneInfo
 
-    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
-    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    fixed_tz = ZoneInfo("Europe/Stockholm")
+    fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)  # 14:00 local CEST
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
@@ -538,11 +563,51 @@ def test_warnings_bundle_truncates_large_lists():
 
 
 
-def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch):
-    from homeassistant.util import dt as dt_util
+@pytest.mark.parametrize("zone_name", ["Europe/Stockholm", "UTC", "America/Los_Angeles"])
 
-    fixed_tz = dt.timezone(dt.timedelta(hours=2), name="CEST")
+def test_sunshine_hours_today_dst_spring_forward_stockholm(monkeypatch):
+    """DST day has 23 hours; sunshine calculation should still be sane."""
+    from zoneinfo import ZoneInfo
+
+    fixed_tz = ZoneInfo("Europe/Stockholm")
+    # 2026-03-29 is spring forward in Stockholm (CET->CEST). Local noon exists.
+    fixed_now = dt.datetime(2026, 3, 29, 10, 0, tzinfo=UTC)  # 12:00 local CEST
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
+    monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
+    monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))
+
+    # Build series from local midnight across DST transition (23 local hours).
+    local_day = dt.datetime(2026, 3, 29, 0, 0, tzinfo=fixed_tz)
+    series = []
+    cur = local_day
+    end = local_day + dt.timedelta(days=1)
+    while cur < end:
+        series.append(
+            {
+                "time": cur.isoformat(),
+                "data": {
+                    "cloud_area_fraction": 0,
+                    "low_type_cloud_area_fraction": 0,
+                    "medium_type_cloud_area_fraction": 0,
+                    "high_type_cloud_area_fraction": 0,
+                    "symbol_code": 1,
+                },
+            }
+        )
+        cur = cur + dt.timedelta(hours=1)
+
+    result = coord_module._sunshine_hours_today(series, hass=object())
+    # 06..19 local are 14 daylight slots even on DST day.
+    assert result["sunshine_hours_today"] == 14.0
+    assert result["sunshine_daylight_hours_today"] == 14.0
+
+def test_sunshine_hours_today_fills_strang_lag_gap_with_forecast(monkeypatch, zone_name):
+    from zoneinfo import ZoneInfo
+
+    fixed_tz = ZoneInfo(zone_name)
     fixed_now = dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", fixed_tz)
     monkeypatch.setattr(dt_util, "now", lambda: fixed_now)
     monkeypatch.setattr(dt_util, "as_local", lambda value: value.astimezone(fixed_tz))
     monkeypatch.setattr(coord_module, "_is_night", lambda when, hass=None: not (6 <= dt_util.as_local(when).hour < 20))

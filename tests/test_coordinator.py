@@ -5,6 +5,8 @@ import asyncio
 import datetime as dt
 import logging
 
+from homeassistant.util import dt as dt_util
+
 from custom_components.smhi_local.const import (
     CACHE_MAX_AGE_MINUTES,
     DATA_STATUS_CURRENT,
@@ -20,7 +22,7 @@ UTC = dt.UTC
 
 
 def iso(offset_minutes: float = 0) -> str:
-    return (dt.datetime.now(UTC) + dt.timedelta(minutes=offset_minutes)).isoformat()
+    return (dt_util.now() + dt.timedelta(minutes=offset_minutes)).isoformat()
 
 
 class FakeEntry:

@@ -6,6 +6,7 @@ Local lightweight runs should still work even if the plugin isn't installed.
 from __future__ import annotations
 
 import asyncio
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -24,6 +25,31 @@ def auto_enable_custom_integrations(request):
     if name in request.fixturenames:
         request.getfixturevalue(name)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _ha_timezone():
+    """Make tests deterministic regardless of host timezone.
+
+    Default to Europe/Stockholm (integration target locale). Tests that need
+    another zone should set it explicitly.
+    """
+    try:
+        from homeassistant.util import dt as dt_util
+
+        original = dt_util.DEFAULT_TIME_ZONE
+        dt_util.set_default_time_zone(ZoneInfo("Europe/Stockholm"))
+    except Exception:
+        original = None
+        dt_util = None
+    yield
+    if original is not None:
+        try:
+            from homeassistant.util import dt as dt_util
+
+            dt_util.set_default_time_zone(original)
+        except Exception:
+            pass
 
 
 @pytest.fixture(autouse=True)
