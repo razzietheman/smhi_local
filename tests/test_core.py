@@ -254,8 +254,11 @@ def test_precip_period_text_includes_ongoing_rain():
         },
     ]
     text = _precip_period_text(series, now_ts)
-    assert "11:00" in text or "13:00" in text or "12:00" in text
+    start = dt_util.as_local(dt.datetime(2026, 6, 20, 12, 0, tzinfo=UTC)).strftime("%H:%M")
+    end = dt_util.as_local(dt.datetime(2026, 6, 20, 13, 0, tzinfo=UTC)).strftime("%H:%M")
     assert text != "Ingen nederbörd"
+    assert start in text
+    assert end in text
 
 
 def test_precip_period_text_ignores_low_probability_drizzle():
