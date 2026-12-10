@@ -5,6 +5,8 @@ Local lightweight runs should still work even if the plugin isn't installed.
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 try:
@@ -21,4 +23,24 @@ def auto_enable_custom_integrations(request):
     name = "enable_custom_integrations"
     if name in request.fixturenames:
         request.getfixturevalue(name)
+    yield
+
+
+@pytest.fixture(autouse=True)
+def enable_event_loop_debug():
+    """Override HA plugin autouse fixture.
+
+    On Python 3.13, pytest-homeassistant-custom-component's fixture may call
+    asyncio.get_event_loop() when no current loop exists, which raises.
+    Provide a compatible debug-enabled loop for tests.
+    """
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    try:
+        loop.set_debug(True)
+    except Exception:
+        pass
     yield
