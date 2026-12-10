@@ -269,8 +269,9 @@ def test_precip_period_text_stops_at_first_dry_point():
         ).strftime("%H:%M")
         for e in series
     ]
+    # Period starts at first wet point and ends at first dry boundary.
     assert times[0] in text
-    assert times[1] in text
+    assert times[2] in text
     assert times[3] not in text
 
 
