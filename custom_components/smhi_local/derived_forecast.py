@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from .cache import round_location as _round_location
 from .const import (
     CLOUD_LOOKAHEAD_MINUTES,
     PARAM_MAP,
@@ -786,7 +787,7 @@ def nearest_entry(series: list[dict[str, Any]], now_ts: float) -> dict[str, Any]
 
 def round_location(lat: Any, lon: Any, *, decimals: int = 4) -> tuple[float, float]:
     """Round coordinates used for SMHI endpoints and cache keys."""
-    return round(float(lat), decimals), round(float(lon), decimals)
+    return _round_location(lat, lon, decimals=decimals)
 
 def compute_current(
     series: list[dict[str, Any]],
