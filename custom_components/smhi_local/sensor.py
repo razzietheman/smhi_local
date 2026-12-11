@@ -59,6 +59,22 @@ _STATE_CLASS_MAP = {
 }
 
 
+def _coerce_number(
+    value: Any,
+    *,
+    decimals: int = 2,
+    whole_as_int: bool = False,
+) -> float | int | Any:
+    """Round numeric values; optionally coerce whole numbers to int."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return value
+    if whole_as_int and number.is_integer():
+        return int(number)
+    return round(number, decimals)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -153,21 +169,17 @@ class SmhiFieldSensor(SmhiEntity, SensorEntity):
     @property
     def native_value(self) -> float | int | str | None:
         """Return field value."""
-        bundle = self.coordinator.current_bundle()
-        if not bundle or self._key not in bundle:
+        val = (self.coordinator.current_bundle() or {}).get(self._key)
+        if val is None:
             return None
-        val = bundle[self._key]
         if self._key in ("condition", "condition_sv", "cloud_type", "wind_direction_sv"):
             return val
-        if self._key in ("symbol_code",):
+        if self._key == "symbol_code":
             try:
                 return int(val)
             except (TypeError, ValueError):
                 return val
-        try:
-            return round(float(val), 1)
-        except (TypeError, ValueError):
-            return val
+        return _coerce_number(val, decimals=1)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -212,8 +224,7 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
     @property
     def native_value(self):
         """Return derived value."""
-        bundle = self.coordinator.derived_bundle()
-        val = bundle.get(self._key)
+        val = (self.coordinator.derived_bundle() or {}).get(self._key)
         if val is None:
             return None
         if self._key in ("next_precip_time_iso", "next_bad_visibility_time_iso"):
@@ -221,9 +232,7 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         if self._key in ("thunder_risk_text", "next_precip_type", "next_bad_visibility", "next_precip_time", "next_snow_share"):
             return val
         if isinstance(val, float):
-            if self._key == "sunshine_hours_today":
-                return round(val, 1)
-            return round(val, 2)
+            return round(val, 1 if self._key == "sunshine_hours_today" else 2)
         return val
 
     @property
@@ -354,19 +363,18 @@ class SmhiFireSensor(SmhiEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | int | str | None:
-        bundle = self.coordinator.fire_bundle()
-        val = bundle.get(self._key)
+        val = (self.coordinator.fire_bundle() or {}).get(self._key)
         if val is None:
             return None
         if self._key in ("fwi_index_sv", "grassfire_sv"):
             return val
         try:
-            f = float(val)
-            if f in (9999.0, -9999.0):
-                return None
-            return round(f, 2) if not f.is_integer() else int(f)
+            number = float(val)
         except (TypeError, ValueError):
             return val
+        if number in (9999.0, -9999.0):
+            return None
+        return _coerce_number(number, decimals=2, whole_as_int=True)
 
 
 class SmhiWarningSensor(SmhiEntity, SensorEntity):
@@ -450,11 +458,7 @@ class _SmhiOptionalObservationSensor(SmhiEntity, SensorEntity):
         val = (self._bundle() or {}).get(self._key)
         if val is None or self._is_text:
             return val
-        try:
-            f = float(val)
-            return round(f, self._round_decimals) if not float(f).is_integer() else int(f)
-        except (TypeError, ValueError):
-            return val
+        return _coerce_number(val, decimals=self._round_decimals, whole_as_int=True)
 
     @property
     def device_class(self):

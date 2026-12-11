@@ -65,8 +65,6 @@ async def async_collect_layers(
     result = empty_fetch_result(lat=lat, lon=lon, fetched_at=fetched_at)
 
     async def _water_task() -> dict[str, Any] | None:
-        if not enable_water or water_source == water_source_off:
-            return None
         try:
             return await fetch_water(lat, lon, water_source, water_station_id)
         except (ClientError, TimeoutError) as ex:
@@ -77,8 +75,6 @@ async def async_collect_layers(
         return None
 
     async def _ice_task() -> dict[str, Any] | None:
-        if not enable_ice:
-            return None
         try:
             return await fetch_ice(lat, lon, ice_station_id)
         except (ClientError, TimeoutError) as ex:
@@ -88,13 +84,16 @@ async def async_collect_layers(
             logger.warning("SMHI ice observations failed: %s", ex)
         return None
 
+    async def _none() -> None:
+        return None
+
     results = await asyncio.gather(
         fetch_snow1g(url),
         fetch_fire(fire_url),
         fetch_warnings(warnings_url),
         fetch_strang(lat, lon),
-        _water_task(),
-        _ice_task(),
+        _water_task() if (enable_water and water_source != water_source_off) else _none(),
+        _ice_task() if enable_ice else _none(),
         return_exceptions=True,
     )
 
