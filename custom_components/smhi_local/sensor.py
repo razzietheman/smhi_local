@@ -144,8 +144,11 @@ def _device_info(entry: ConfigEntry, device_name: str) -> DeviceInfo:
     )
 
 
-class SmhiFieldSensor(SmhiEntity, SensorEntity):
-    """Single field from nearest SMHI timeSeries point."""
+class _SmhiDescSensor(SmhiEntity, SensorEntity):
+    """Base for simple sensors described by a SENSOR_TYPES-style dict."""
+
+    _unique_prefix = ""
+    _use_device_class = True
 
     def __init__(
         self,
@@ -154,17 +157,22 @@ class SmhiFieldSensor(SmhiEntity, SensorEntity):
         device_name: str,
         desc: dict[str, Any],
     ) -> None:
-        """Initialize."""
         super().__init__(coordinator)
         self._key = desc["key"]
-        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
-        self._attr_native_unit_of_measurement = desc.get("unit")
+        prefix = f"{self._unique_prefix}_" if self._unique_prefix else ""
+        self._attr_unique_id = f"{entry.entry_id}_{prefix}{self._key}"
         self._attr_translation_key = self._key
-        dc = desc.get("device_class")
-        self._attr_device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
+        self._attr_native_unit_of_measurement = desc.get("unit")
+        if self._use_device_class:
+            dc = desc.get("device_class")
+            self._attr_device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
         sc = desc.get("state_class")
         self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
         self._attr_device_info = _device_info(entry, device_name)
+
+
+class SmhiFieldSensor(_SmhiDescSensor):
+    """Single field from nearest SMHI timeSeries point."""
 
     @property
     def native_value(self) -> float | int | str | None:
@@ -199,27 +207,17 @@ class SmhiFieldSensor(SmhiEntity, SensorEntity):
         return {}
 
 
-class SmhiDerivedSensor(SmhiEntity, SensorEntity):
+class SmhiDerivedSensor(_SmhiDescSensor):
     """Sensor derived by scanning the full forecast series."""
 
-    def __init__(
-        self,
-        coordinator: SmhiLocalCoordinator,
-        entry: ConfigEntry,
-        device_name: str,
-        desc: dict[str, Any],
-    ) -> None:
-        """Initialize."""
-        super().__init__(coordinator)
-        self._key = desc["key"]
-        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
-        self._attr_native_unit_of_measurement = desc.get("unit")
-        self._attr_translation_key = self._key
-        dc = desc.get("device_class")
-        self._attr_device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
-        sc = desc.get("state_class")
-        self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
-        self._attr_device_info = _device_info(entry, device_name)
+    _TEXT_KEYS = {
+        "thunder_risk_text",
+        "next_precip_type",
+        "next_bad_visibility",
+        "next_precip_time",
+        "next_snow_share",
+    }
+    _TIMESTAMP_KEYS = {"next_precip_time_iso", "next_bad_visibility_time_iso"}
 
     @property
     def native_value(self):
@@ -227,12 +225,12 @@ class SmhiDerivedSensor(SmhiEntity, SensorEntity):
         val = (self.coordinator.derived_bundle() or {}).get(self._key)
         if val is None:
             return None
-        if self._key in ("next_precip_time_iso", "next_bad_visibility_time_iso"):
+        if self._key in self._TIMESTAMP_KEYS:
             return dt_util.parse_datetime(str(val))
-        if self._key in ("thunder_risk_text", "next_precip_type", "next_bad_visibility", "next_precip_time", "next_snow_share"):
+        if self._key in self._TEXT_KEYS:
             return val
         if isinstance(val, float):
-            return round(val, 1 if self._key == "sunshine_hours_today" else 2)
+            return _coerce_number(val, decimals=1 if self._key == "sunshine_hours_today" else 2)
         return val
 
     @property
@@ -284,16 +282,13 @@ class SmhiCurrentSensor(SmhiEntity, SensorEntity):
     @property
     def native_value(self) -> int | str | None:
         """Symbol code."""
-        bundle = self.coordinator.current_bundle()
-        if not bundle:
-            return None
-        return bundle.get("symbol_code")
+        return (self.coordinator.current_bundle() or {}).get("symbol_code")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """All current + key derived fields."""
-        bundle = self.coordinator.current_bundle()
-        derived = self.coordinator.derived_bundle()
+        bundle = self.coordinator.current_bundle() or {}
+        derived = self.coordinator.derived_bundle() or {}
         if not bundle:
             return {}
         return {
@@ -318,48 +313,23 @@ class SmhiCurrentSensor(SmhiEntity, SensorEntity):
 
 
 
-class SmhiMetaSensor(SmhiEntity, SensorEntity):
+class SmhiMetaSensor(_SmhiDescSensor):
     """Forecast metadata (created time, grid point)."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
-
-    def __init__(
-        self,
-        coordinator: SmhiLocalCoordinator,
-        entry: ConfigEntry,
-        device_name: str,
-        desc: dict[str, Any],
-    ) -> None:
-        super().__init__(coordinator)
-        self._key = desc["key"]
-        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
-        self._attr_translation_key = self._key
-        self._attr_device_info = _device_info(entry, device_name)
+    _use_device_class = False
 
     @property
     def native_value(self) -> str | None:
         return self.coordinator.meta_bundle().get(self._key)
 
 
-class SmhiFireSensor(SmhiEntity, SensorEntity):
+class SmhiFireSensor(_SmhiDescSensor):
     """Fire weather index sensors (fwif1g daily)."""
 
-    def __init__(
-        self,
-        coordinator: SmhiLocalCoordinator,
-        entry: ConfigEntry,
-        device_name: str,
-        desc: dict[str, Any],
-    ) -> None:
-        super().__init__(coordinator)
-        self._key = desc["key"]
-        self._attr_unique_id = f"{entry.entry_id}_fire_{self._key}"
-        self._attr_native_unit_of_measurement = desc.get("unit")
-        self._attr_translation_key = self._key
-        sc = desc.get("state_class")
-        self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
-        self._attr_device_info = _device_info(entry, device_name)
+    _unique_prefix = "fire"
+    _use_device_class = False
 
     @property
     def native_value(self) -> float | int | str | None:
@@ -377,23 +347,11 @@ class SmhiFireSensor(SmhiEntity, SensorEntity):
         return _coerce_number(number, decimals=2, whole_as_int=True)
 
 
-class SmhiWarningSensor(SmhiEntity, SensorEntity):
+class SmhiWarningSensor(_SmhiDescSensor):
     """IBWW weather warnings summary."""
 
-    def __init__(
-        self,
-        coordinator: SmhiLocalCoordinator,
-        entry: ConfigEntry,
-        device_name: str,
-        desc: dict[str, Any],
-    ) -> None:
-        super().__init__(coordinator)
-        self._key = desc["key"]
-        self._attr_unique_id = f"{entry.entry_id}_warn_{self._key}"
-        self._attr_translation_key = self._key
-        sc = desc.get("state_class")
-        self._attr_state_class = _STATE_CLASS_MAP.get(sc) if sc else None
-        self._attr_device_info = _device_info(entry, device_name)
+    _unique_prefix = "warn"
+    _use_device_class = False
 
     @property
     def native_value(self) -> str | int | None:
@@ -417,6 +375,7 @@ class _SmhiOptionalObservationSensor(SmhiEntity, SensorEntity):
 
     _round_decimals = 2
     _text_keys: set[str] = set()
+    _attr_keys: tuple[tuple[str, str], ...] = ()
 
     def __init__(
         self,
@@ -481,12 +440,26 @@ class _SmhiOptionalObservationSensor(SmhiEntity, SensorEntity):
     def _disabled_attributes(self) -> dict[str, Any]:
         return {"enabled": False, "status": DISABLED_VALUE}
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self._feature_enabled():
+            return self._disabled_attributes()
+        bundle = self._bundle()
+        if not bundle:
+            return {"enabled": True}
+        return {"enabled": True, **{attr: bundle.get(key) for attr, key in self._attr_keys}}
+
 
 class SmhiWaterSensor(_SmhiOptionalObservationSensor):
     """Optional water observation sensors (ocean/hydro)."""
 
     _round_decimals = 2
     _text_keys = {"water_station"}
+    _attr_keys = (
+        ("station", "water_station"),
+        ("station_id", "water_station_id"),
+        ("source", "water_source_label"),
+    )
 
     def __init__(
         self,
@@ -504,26 +477,18 @@ class SmhiWaterSensor(_SmhiOptionalObservationSensor):
     def _bundle(self) -> dict[str, Any] | None:
         return self.coordinator.water_bundle()
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
-        if not self._feature_enabled():
-            return self._disabled_attributes()
-        bundle = self._bundle()
-        if not bundle:
-            return {"enabled": True}
-        return {
-            "enabled": True,
-            "station": bundle.get("water_station"),
-            "station_id": bundle.get("water_station_id"),
-            "source": bundle.get("water_source_label"),
-        }
-
 
 class SmhiIceSensor(_SmhiOptionalObservationSensor):
     """Optional ice observation sensors (hydroobs, seasonal)."""
 
     _round_decimals = 1
     _text_keys = {"ice_station", "ice_observed_at", "ice_status"}
+    _attr_keys = (
+        ("station", "ice_station"),
+        ("station_id", "ice_station_id"),
+        ("status", "ice_status"),
+        ("observed_at", "ice_observed_at"),
+    )
 
     def __init__(
         self,
@@ -539,21 +504,6 @@ class SmhiIceSensor(_SmhiOptionalObservationSensor):
 
     def _bundle(self) -> dict[str, Any] | None:
         return self.coordinator.ice_bundle()
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
-        if not self._feature_enabled():
-            return self._disabled_attributes()
-        bundle = self._bundle()
-        if not bundle:
-            return {"enabled": True}
-        return {
-            "enabled": True,
-            "station": bundle.get("ice_station"),
-            "station_id": bundle.get("ice_station_id"),
-            "status": bundle.get("ice_status"),
-            "observed_at": bundle.get("ice_observed_at"),
-        }
 
 
 class SmhiStatusSensor(CoordinatorEntity[SmhiLocalCoordinator], SensorEntity):

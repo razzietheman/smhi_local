@@ -11,6 +11,25 @@ from .const import (
 )
 
 
+def _status_stamp(data: dict[str, Any] | None) -> str | None:
+    if not data:
+        return None
+    return data.get("last_success_at") or data.get("fetched_at")
+
+
+def _status_age_seconds(data: dict[str, Any] | None) -> float | None:
+    stamp = _status_stamp(data)
+    if not stamp:
+        return None
+    dt = dt_util.parse_datetime(stamp)
+    if dt is None:
+        return None
+    try:
+        return (dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _data_is_stale(
     data: dict[str, Any] | None,
     *,
@@ -19,30 +38,18 @@ def _data_is_stale(
     """True when no forecast exists or the last successful fetch is too old."""
     if not data or not data.get("timeSeries"):
         return True
-    stamp = data.get("last_success_at") or data.get("fetched_at")
-    if not stamp:
-        return True
-    dt = dt_util.parse_datetime(stamp)
-    if dt is None:
-        return True
-    try:
-        age = (dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds()
-    except (TypeError, ValueError, OverflowError):
+    age = _status_age_seconds(data)
+    if age is None:
         return True
     return age > max_age_minutes * 60
 
+
 def _cache_age_minutes(data: dict[str, Any] | None) -> int | None:
     """Age of the last successful forecast fetch, in whole minutes."""
-    if not data:
+    age = _status_age_seconds(data)
+    if age is None:
         return None
-    stamp = data.get("last_success_at") or data.get("fetched_at")
-    dt = dt_util.parse_datetime(stamp) if stamp else None
-    if dt is None:
-        return None
-    try:
-        return max(0, int((dt_util.utcnow() - dt_util.as_utc(dt)).total_seconds() // 60))
-    except (TypeError, ValueError, OverflowError):
-        return None
+    return max(0, int(age // 60))
 
 def fetch_error_log_decision(
     *,
@@ -91,20 +98,19 @@ def _compute_meta(data: dict[str, Any], *, format_local_time) -> dict[str, Any]:
         "grid_point": grid,
     }
 
+def _int_or_default(value: Any, default: int = -1) -> int:
+    try:
+        return int(float(value)) if value is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
 def _compute_fire(data: dict[str, Any], *, fwi_index_sv: dict[int, str], grassfire_sv: dict[int, str]) -> dict[str, Any]:
     """Compute fire weather indices."""
     fire = data.get("fire") or {}
     d = dict(fire.get("data") or {})
-    fwi_raw = d.get("fwiindex")
-    try:
-        idx = int(float(fwi_raw)) if fwi_raw is not None else -1
-    except (TypeError, ValueError):
-        idx = -1
-    grass_raw = d.get("grassfire")
-    try:
-        gf = int(float(grass_raw)) if grass_raw is not None else -1
-    except (TypeError, ValueError):
-        gf = -1
+    idx = _int_or_default(d.get("fwiindex"))
+    gf = _int_or_default(d.get("grassfire"))
     d["fwi_index_sv"] = fwi_index_sv.get(idx, f"Okänd ({idx})")
     d["grassfire_sv"] = grassfire_sv.get(gf, f"Okänd ({gf})")
     return d

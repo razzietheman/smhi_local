@@ -100,38 +100,44 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
 
     @property
     def native_temperature(self) -> float | None:
-        v = self._bundle().get("air_temperature")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("air_temperature"))
 
     @property
     def native_pressure(self) -> float | None:
-        v = self._bundle().get("air_pressure_at_mean_sea_level")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("air_pressure_at_mean_sea_level"))
 
     @property
     def humidity(self) -> float | None:
-        v = self._bundle().get("relative_humidity")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("relative_humidity"))
 
     @property
     def native_wind_speed(self) -> float | None:
-        v = self._bundle().get("wind_speed")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("wind_speed"))
 
     @property
     def wind_bearing(self) -> float | None:
-        v = self._bundle().get("wind_from_direction")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("wind_from_direction"))
 
     @property
     def native_visibility(self) -> float | None:
-        v = self._bundle().get("visibility_in_air")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("visibility_in_air"))
 
     @property
     def native_wind_gust_speed(self) -> float | None:
-        v = self._bundle().get("wind_speed_of_gust")
-        return float(v) if v is not None else None
+        return _f(self._bundle().get("wind_speed_of_gust"))
+
+    def _recent_series_points(self, series: list[dict[str, Any]]) -> list[tuple[Any, dict[str, Any]]]:
+        """Return parsed forecast points from ~now onwards."""
+        now_ts = dt_util.now().timestamp()
+        points: list[tuple[Any, dict[str, Any]]] = []
+        for entry in series:
+            if not entry or "time" not in entry or "data" not in entry:
+                continue
+            point_dt = dt_util.parse_datetime(entry["time"])
+            if point_dt is None or point_dt.timestamp() < now_ts - 1800:
+                continue
+            points.append((point_dt, entry))
+        return points
 
     async def async_forecast_hourly(self) -> list[Forecast] | None:
         """Hourly forecast from timeSeries (from ~now)."""
@@ -140,40 +146,29 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
         if not series:
             return None
 
-        now_ts = dt_util.now().timestamp()
         out: list[Forecast] = []
-
-        for e in series:
-            if not e or "time" not in e or "data" not in e:
-                continue
-            dt = dt_util.parse_datetime(e["time"])
-            if dt is None:
-                continue
-            if dt.timestamp() < now_ts - 1800:
-                continue
-
-            d = e["data"]
-            symbol = int(d.get("symbol_code") or 6)
+        for point_dt, entry in self._recent_series_points(series):
+            payload = entry["data"]
+            symbol = int(payload.get("symbol_code") or 6)
             night = _is_night(
-                dt,
+                point_dt,
                 self.hass,
                 latitude=getattr(self.coordinator, "latitude", None),
                 longitude=getattr(self.coordinator, "longitude", None),
             )
-            cond = _symbol_to_condition(symbol, night)
 
             out.append(
                 Forecast(
-                    datetime=e["time"],
-                    condition=cond,
-                    native_temperature=_f(d.get("air_temperature")),
-                    native_precipitation=_f(d.get("precipitation_amount_mean")),
-                    precipitation_probability=_i(d.get("probability_of_precipitation")),
-                    native_wind_speed=_f(d.get("wind_speed")),
-                    wind_bearing=_f(d.get("wind_from_direction")),
-                    humidity=_f(d.get("relative_humidity")),
-                    native_pressure=_f(d.get("air_pressure_at_mean_sea_level")),
-                    native_wind_gust_speed=_f(d.get("wind_speed_of_gust")),
+                    datetime=entry["time"],
+                    condition=_symbol_to_condition(symbol, night),
+                    native_temperature=_f(payload.get("air_temperature")),
+                    native_precipitation=_f(payload.get("precipitation_amount_mean")),
+                    precipitation_probability=_i(payload.get("probability_of_precipitation")),
+                    native_wind_speed=_f(payload.get("wind_speed")),
+                    wind_bearing=_f(payload.get("wind_from_direction")),
+                    humidity=_f(payload.get("relative_humidity")),
+                    native_pressure=_f(payload.get("air_pressure_at_mean_sea_level")),
+                    native_wind_gust_speed=_f(payload.get("wind_speed_of_gust")),
                 )
             )
         return out
@@ -185,39 +180,21 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
         if not series:
             return None
 
-        now_ts = dt_util.now().timestamp()
         # Pre-parse valid points so we can estimate interval length.
-        points: list[tuple[Any, dict[str, Any]]] = []
-        for e in series:
-            if not e or "time" not in e or "data" not in e:
-                continue
-            dt = dt_util.parse_datetime(e["time"])
-            if dt is None or dt.timestamp() < now_ts - 1800:
-                continue
-            points.append((dt, e))
+        points = self._recent_series_points(series)
 
         days: dict[str, dict[str, Any]] = {}
-        for idx, (dt, e) in enumerate(points):
-            local = dt_util.as_local(dt)
+        for idx, (point_dt, entry) in enumerate(points):
+            local = dt_util.as_local(point_dt)
             key = local.date().isoformat()
-            payload = e["data"]
+            payload = entry["data"]
             temp = _f(payload.get("air_temperature"))
             if temp is None:
                 continue
 
             precip_rate = _f(payload.get("precipitation_amount_mean")) or 0.0
             # SMHI gives precipitation as mm for the period; interval can be > 1h.
-            next_dt = points[idx + 1][0] if idx + 1 < len(points) else None
-            prev_dt = points[idx - 1][0] if idx - 1 >= 0 else None
-            interval_hours = 1.0
-            if next_dt is not None:
-                delta_h = (next_dt.timestamp() - dt.timestamp()) / 3600
-                if 0 < delta_h <= 6:
-                    interval_hours = delta_h
-            elif prev_dt is not None:
-                delta_h = (dt.timestamp() - prev_dt.timestamp()) / 3600
-                if 0 < delta_h <= 6:
-                    interval_hours = delta_h
+            interval_hours = _forecast_interval_hours(points, idx)
             precip = precip_rate * interval_hours
             prob = _i(payload.get("probability_of_precipitation")) or 0
             wind = _f(payload.get("wind_speed"))
@@ -232,7 +209,7 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
                     "min": temp,
                     "max": temp,
                     "sym": symbol,
-                    "time": e["time"],
+                    "time": entry["time"],
                     "precip": precip,
                     "prob": prob,
                     "wind": wind,
@@ -253,7 +230,7 @@ class SmhiWeatherEntity(CoordinatorEntity[SmhiLocalCoordinator], WeatherEntity):
             if score >= day["score"]:
                 day["score"] = score
                 day["sym"] = symbol
-                day["time"] = e["time"]
+                day["time"] = entry["time"]
                 day["bearing"] = _f(payload.get("wind_from_direction"))
 
         out: list[Forecast] = []
@@ -294,3 +271,19 @@ def _i(val: Any) -> int | None:
         return int(val)
     except (TypeError, ValueError):
         return None
+
+
+def _forecast_interval_hours(points: list[tuple[Any, dict[str, Any]]], idx: int) -> float:
+    """Estimate forecast step length in hours for a point in a parsed series."""
+    point_dt = points[idx][0]
+    next_dt = points[idx + 1][0] if idx + 1 < len(points) else None
+    prev_dt = points[idx - 1][0] if idx - 1 >= 0 else None
+    if next_dt is not None:
+        delta_h = (next_dt.timestamp() - point_dt.timestamp()) / 3600
+        if 0 < delta_h <= 6:
+            return delta_h
+    if prev_dt is not None:
+        delta_h = (point_dt.timestamp() - prev_dt.timestamp()) / 3600
+        if 0 < delta_h <= 6:
+            return delta_h
+    return 1.0

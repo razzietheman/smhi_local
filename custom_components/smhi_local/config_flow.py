@@ -56,6 +56,28 @@ def _unique_id(lat: float, lon: float) -> str:
     return f"smhi_{round(lat, 3)}_{round(lon, 3)}"
 
 
+def _entry_data(*, name: str, lat: float, lon: float) -> dict[str, Any]:
+    """Build config entry data payload."""
+    return {
+        CONF_NAME: name,
+        CONF_LATITUDE: lat,
+        CONF_LONGITUDE: lon,
+    }
+
+
+def _default_options() -> dict[str, Any]:
+    """Default options for a new config entry."""
+    return {
+        CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
+        CONF_WARNING_AREA: "",  # point-in-polygon
+        CONF_ENABLE_WATER: False,
+        CONF_WATER_SOURCE: WATER_SOURCE_AUTO,
+        CONF_WATER_STATION_ID: "",
+        CONF_ENABLE_ICE: False,
+        CONF_ICE_STATION_ID: "",
+    }
+
+
 class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle config flow."""
 
@@ -78,20 +100,8 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             return self.async_create_entry(
                 title=name,
-                data={
-                    CONF_NAME: name,
-                    CONF_LATITUDE: lat,
-                    CONF_LONGITUDE: lon,
-                },
-                options={
-                    CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
-                    CONF_WARNING_AREA: "",  # point-in-polygon
-                    CONF_ENABLE_WATER: False,
-                    CONF_WATER_SOURCE: WATER_SOURCE_AUTO,
-                    CONF_WATER_STATION_ID: "",
-                    CONF_ENABLE_ICE: False,
-                    CONF_ICE_STATION_ID: "",
-                },
+                data=_entry_data(name=name, lat=lat, lon=lon),
+                options=_default_options(),
             )
 
         return self.async_show_form(
@@ -128,11 +138,7 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 entry,
                 unique_id=new_unique_id,
                 title=name,
-                data={
-                    CONF_NAME: name,
-                    CONF_LATITUDE: lat,
-                    CONF_LONGITUDE: lon,
-                },
+                data=_entry_data(name=name, lat=lat, lon=lon),
             )
             return self.async_abort(reason="reconfigure_successful")
 
@@ -185,7 +191,7 @@ class SmhiLocalOptionsFlow(config_entries.OptionsFlow):
 
         current = self._current_options()
         # Prefer empty warning filter (geometry mode) if previously set to a county.
-        warn_default = current.get(CONF_WARNING_AREA, "") or ""
+        warn_default = current.get(CONF_WARNING_AREA) or ""
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

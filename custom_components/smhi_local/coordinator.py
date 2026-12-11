@@ -343,9 +343,13 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return a bundle computed once per coordinator update."""
         data = self.source_data
         bundles = data.get("_bundles")
-        if isinstance(bundles, dict) and isinstance(bundles.get(name), dict):
-            return bundles[name]
+        if isinstance(bundles, dict):
+            cached = bundles.get(name)
+            if isinstance(cached, dict):
+                return cached
+
         bundle = compute(data)
+
         # Store for reuse when called outside finalize() or by multiple entities.
         if isinstance(data, dict) and isinstance(bundle, dict):
             if not isinstance(bundles, dict):

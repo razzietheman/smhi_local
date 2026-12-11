@@ -108,32 +108,25 @@ async def _obs_nearest_station(
         )
         return None
 
-    candidates: list[tuple[float, dict[str, Any]]] = []
-    for s in stations:
-        if not isinstance(s, dict):
-            continue
-        # Keep active stations; also keep those without active flag
-        if s.get("active") is False:
-            continue
-        try:
-            slat = float(s["latitude"])
-            slon = float(s["longitude"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        d = _haversine_km(lat, lon, slat, slon)
-        candidates.append((d, s))
-    if not candidates:
-        # last resort: include inactive (archive-only networks)
-        for s in stations:
-            if not isinstance(s, dict):
+    def _collect_candidates(*, include_inactive: bool) -> list[tuple[float, dict[str, Any]]]:
+        found: list[tuple[float, dict[str, Any]]] = []
+        for station in stations:
+            if not isinstance(station, dict):
+                continue
+            if not include_inactive and station.get("active") is False:
                 continue
             try:
-                slat = float(s["latitude"])
-                slon = float(s["longitude"])
+                slat = float(station["latitude"])
+                slon = float(station["longitude"])
             except (KeyError, TypeError, ValueError):
                 continue
-            d = _haversine_km(lat, lon, slat, slon)
-            candidates.append((d, s))
+            found.append((_haversine_km(lat, lon, slat, slon), station))
+        return found
+
+    candidates = _collect_candidates(include_inactive=False)
+    if not candidates:
+        # last resort: include inactive (archive-only networks)
+        candidates = _collect_candidates(include_inactive=True)
     if not candidates:
         return None
 
@@ -241,6 +234,40 @@ async def _obs_latest_value(
     return None, None
 
 
+async def _resolve_station_identity(
+    session: ClientSession,
+    base: str,
+    parameter: int,
+    lat: float,
+    lon: float,
+    manual_id: str | None,
+    *,
+    station_key: str | None = None,
+    station_name: str | None = None,
+    station_distance: float | None = None,
+    prefer_live: bool = True,
+    fallback_parameters: tuple[int, ...] = (),
+) -> tuple[str | None, str | None, float | None]:
+    """Resolve station key/label/distance for an observation source."""
+    st = None
+    key = manual_id or station_key
+    if not key:
+        for param in (parameter, *fallback_parameters):
+            st = await _obs_nearest_station(
+                session, base, param, lat, lon, manual_id, prefer_live=prefer_live
+            )
+            if st:
+                break
+        if not st:
+            return None, None, None
+        key = str(st.get("key"))
+    return (
+        key,
+        (st or {}).get("name") or station_name or key,
+        (st or {}).get("_distance_km", station_distance),
+    )
+
+
 async def async_fetch_water(
     session: ClientSession,
     lat: float,
@@ -262,39 +289,52 @@ async def async_fetch_water(
         "source": source,
     }
 
+    async def _fallback_latest_value(
+        base: str,
+        parameter: int,
+        *,
+        prefer_live: bool = False,
+    ) -> float | None:
+        station = await _obs_nearest_station(
+            session, base, parameter, lat, lon, None, prefer_live=prefer_live
+        )
+        if not station:
+            return None
+        value, _ = await _obs_latest_value(
+            session,
+            base,
+            parameter,
+            str(station.get("key")),
+            allow_archive=True,
+        )
+        return value
+
     async def hydro_bundle() -> dict[str, Any]:
-        st = None
-        key = manual_id or station_key
+        key, station_label, station_dist = await _resolve_station_identity(
+            session,
+            HYDRO_BASE,
+            3,
+            lat,
+            lon,
+            manual_id,
+            station_key=station_key,
+            station_name=station_name,
+            station_distance=station_distance,
+            prefer_live=True,
+        )
         if not key:
-            st = await _obs_nearest_station(
-                session, HYDRO_BASE, 3, lat, lon, manual_id, prefer_live=True
-            )
-            if not st:
-                return {}
-            key = str(st.get("key"))
-        station_label = (st or {}).get("name") or station_name or key
-        station_dist = (st or {}).get("_distance_km", station_distance)
+            return {}
         # Prefer live; fall back to corrected-archive (many lake stations)
         level, level_date = await _obs_latest_value(
             session, HYDRO_BASE, 3, key, allow_archive=True
         )
         # Hydro water temperature network is sparse/inactive – try same station,
-        # then nearest temp station including archive
+        # then nearest temp station including archive.
         temp, _ = await _obs_latest_value(
             session, HYDRO_BASE, 4, key, allow_archive=True
         )
         if temp is None:
-            st_t = await _obs_nearest_station(
-                session, HYDRO_BASE, 4, lat, lon, None, prefer_live=True
-            )
-            if st_t:
-                temp, _ = await _obs_latest_value(
-                    session,
-                    HYDRO_BASE,
-                    4,
-                    str(st_t.get("key")),
-                    allow_archive=True,
-                )
+            temp = await _fallback_latest_value(HYDRO_BASE, 4, prefer_live=True)
         return {
             "water_level": level,
             "water_temperature": temp,
@@ -307,41 +347,28 @@ async def async_fetch_water(
         }
 
     async def ocean_bundle() -> dict[str, Any]:
-        st = None
-        key = manual_id or station_key
+        key, station_label, station_dist = await _resolve_station_identity(
+            session,
+            OCEAN_BASE,
+            6,
+            lat,
+            lon,
+            manual_id,
+            station_key=station_key,
+            station_name=station_name,
+            station_distance=station_distance,
+            prefer_live=True,
+            fallback_parameters=(5,),
+        )
         if not key:
-            st = await _obs_nearest_station(
-                session, OCEAN_BASE, 6, lat, lon, manual_id
-            )
-            if not st:
-                # fall back to sea temp station list
-                st = await _obs_nearest_station(
-                    session, OCEAN_BASE, 5, lat, lon, manual_id
-                )
-            if not st:
-                return {}
-            key = str(st.get("key"))
-        station_label = (st or {}).get("name") or station_name or key
-        station_dist = (st or {}).get("_distance_km", station_distance)
+            return {}
         level, _ = await _obs_latest_value(session, OCEAN_BASE, 6, key, allow_archive=True)
         temp, _ = await _obs_latest_value(session, OCEAN_BASE, 5, key, allow_archive=True)
         if temp is None:
-            st_t = await _obs_nearest_station(
-                session, OCEAN_BASE, 5, lat, lon, None
-            )
-            if st_t:
-                temp, _ = await _obs_latest_value(
-                    session, OCEAN_BASE, 5, str(st_t.get("key")), allow_archive=True
-                )
+            temp = await _fallback_latest_value(OCEAN_BASE, 5)
         wave, _ = await _obs_latest_value(session, OCEAN_BASE, 1, key, allow_archive=True)
         if wave is None:
-            st_w = await _obs_nearest_station(
-                session, OCEAN_BASE, 1, lat, lon, None
-            )
-            if st_w:
-                wave, _ = await _obs_latest_value(
-                    session, OCEAN_BASE, 1, str(st_w.get("key")), allow_archive=True
-                )
+            wave = await _fallback_latest_value(OCEAN_BASE, 1)
         return {
             "water_level": level,
             "water_temperature": temp,
@@ -390,20 +417,24 @@ async def async_fetch_ice(
         "ice_status": "Ingen isdata",
         "station_id": None,
     }
-    st = None
-    key = manual_id or station_key
+    key, station_label, station_dist = await _resolve_station_identity(
+        session,
+        HYDRO_BASE,
+        7,
+        lat,
+        lon,
+        manual_id,
+        station_key=station_key,
+        station_name=station_name,
+        station_distance=station_distance,
+    )
     if not key:
-        st = await _obs_nearest_station(
-            session, HYDRO_BASE, 7, lat, lon, manual_id
-        )
-        if not st:
-            return out
-        key = str(st.get("key"))
+        return out
     thickness, date_ms = await _obs_latest_value(
         session, HYDRO_BASE, 7, key, allow_archive=True
     )
-    out["ice_station"] = (st or {}).get("name") or station_name or key
-    out["ice_station_distance"] = (st or {}).get("_distance_km", station_distance)
+    out["ice_station"] = station_label
+    out["ice_station_distance"] = station_dist
     out["station_id"] = key
     out["ice_thickness"] = thickness
     if date_ms:

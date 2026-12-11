@@ -36,38 +36,32 @@ async def async_fetch_strang_sunshine_today(
         f"{STRANG_BASE}/lon/{lon}/lat/{lat}/parameter/{STRANG_SUNSHINE_PARAM}/data.json"
         f"?from={start_utc.strftime(fmt)}&to={end_utc.strftime(fmt)}&interval=hourly"
     )
+    def _result(status: str, *, hours: float | None = None, last_hour_end: str | None = None, samples: int | None = None) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "strang_sunshine_today_hours": hours,
+            "strang_sunshine_status": status,
+            "strang_last_hour_end": last_hour_end,
+        }
+        if samples is not None:
+            out["strang_sunshine_samples"] = samples
+        return out
+
     try:
         async with session.get(url, timeout=ClientTimeout(total=20)) as resp:
             if resp.status == 404:
-                return {
-                    "strang_sunshine_today_hours": None,
-                    "strang_sunshine_status": "not_available",
-                    "strang_last_hour_end": None,
-                }
+                return _result("not_available")
             if resp.status != 200:
-                return {
-                    "strang_sunshine_today_hours": None,
-                    "strang_sunshine_status": f"http_{resp.status}",
-                    "strang_last_hour_end": None,
-                }
+                return _result(f"http_{resp.status}")
             rows = await resp.json()
     except (TimeoutError, ClientError) as ex:
         if report_error:
             report_error("strang", f"{type(ex).__name__}: {ex}")
         else:
             logger.debug("SMHI STRÅNG sunshine failed: %s", ex)
-        return {
-            "strang_sunshine_today_hours": None,
-            "strang_sunshine_status": "error",
-            "strang_last_hour_end": None,
-        }
+        return _result("error")
     except (ValueError, TypeError) as ex:
         logger.warning("SMHI STRÅNG sunshine failed: %s", ex)
-        return {
-            "strang_sunshine_today_hours": None,
-            "strang_sunshine_status": "error",
-            "strang_last_hour_end": None,
-        }
+        return _result("error")
 
     # Index rows by UTC hour start. Walk hour-by-hour and stop at the
     # first missing completed hour after data has started, so gaps are filled
@@ -113,17 +107,13 @@ async def async_fetch_strang_sunshine_today(
     last_hour_end = last_hour_end_dt.isoformat() if last_hour_end_dt else None
 
     if counted == 0:
-        return {
-            "strang_sunshine_today_hours": None,
-            "strang_sunshine_status": "no_data",
-            "strang_last_hour_end": None,
-        }
-    return {
-        "strang_sunshine_today_hours": round(minutes_total / 60.0, 2),
-        "strang_sunshine_status": "ok",
-        "strang_sunshine_samples": counted,
-        "strang_last_hour_end": last_hour_end,
-    }
+        return _result("no_data")
+    return _result(
+        "ok",
+        hours=round(minutes_total / 60.0, 2),
+        last_hour_end=last_hour_end,
+        samples=counted,
+    )
 
 
 async def async_fetch_snow1g(
