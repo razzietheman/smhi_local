@@ -64,25 +64,29 @@ async def async_collect_layers(
     """
     result = empty_fetch_result(lat=lat, lon=lon, fetched_at=fetched_at)
 
-    async def _water_task() -> dict[str, Any] | None:
+    async def _safe_optional(name: str, coro, *, warn_message: str) -> dict[str, Any] | None:
         try:
-            return await fetch_water(lat, lon, water_source, water_station_id)
+            return await coro
         except (ClientError, TimeoutError) as ex:
-            report_error("water", f"{type(ex).__name__}: {ex}")
+            report_error(name, f"{type(ex).__name__}: {ex}")
         except (ValueError, TypeError, KeyError) as ex:
-            report_error("water", f"{type(ex).__name__}: {ex}")
-            logger.warning("SMHI water observations failed: %s", ex)
+            report_error(name, f"{type(ex).__name__}: {ex}")
+            logger.warning(warn_message, ex)
         return None
 
+    async def _water_task() -> dict[str, Any] | None:
+        return await _safe_optional(
+            "water",
+            fetch_water(lat, lon, water_source, water_station_id),
+            warn_message="SMHI water observations failed: %s",
+        )
+
     async def _ice_task() -> dict[str, Any] | None:
-        try:
-            return await fetch_ice(lat, lon, ice_station_id)
-        except (ClientError, TimeoutError) as ex:
-            report_error("ice", f"{type(ex).__name__}: {ex}")
-        except (ValueError, TypeError, KeyError) as ex:
-            report_error("ice", f"{type(ex).__name__}: {ex}")
-            logger.warning("SMHI ice observations failed: %s", ex)
-        return None
+        return await _safe_optional(
+            "ice",
+            fetch_ice(lat, lon, ice_station_id),
+            warn_message="SMHI ice observations failed: %s",
+        )
 
     async def _none() -> None:
         return None

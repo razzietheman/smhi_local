@@ -35,6 +35,27 @@ from .const import (
 )
 
 
+def _location_schema(
+    *,
+    name_default: str,
+    lat_default: float,
+    lon_default: float,
+) -> vol.Schema:
+    """Build the shared location/name schema for user and reconfigure steps."""
+    return vol.Schema(
+        {
+            vol.Optional(CONF_NAME, default=name_default): str,
+            vol.Required(CONF_LATITUDE, default=lat_default): cv.latitude,
+            vol.Required(CONF_LONGITUDE, default=lon_default): cv.longitude,
+        }
+    )
+
+
+def _unique_id(lat: float, lon: float) -> str:
+    """Stable unique ID for a rounded location."""
+    return f"smhi_{round(lat, 3)}_{round(lon, 3)}"
+
+
 class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle config flow."""
 
@@ -52,7 +73,7 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             lon = user_input[CONF_LONGITUDE]
             name = user_input.get(CONF_NAME) or DEFAULT_NAME
 
-            await self.async_set_unique_id(f"smhi_{round(lat, 3)}_{round(lon, 3)}")
+            await self.async_set_unique_id(_unique_id(lat, lon))
             self._abort_if_unique_id_configured()
 
             return self.async_create_entry(
@@ -75,12 +96,10 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
-                    vol.Required(CONF_LATITUDE, default=hass_lat): cv.latitude,
-                    vol.Required(CONF_LONGITUDE, default=hass_lon): cv.longitude,
-                }
+            data_schema=_location_schema(
+                name_default=DEFAULT_NAME,
+                lat_default=hass_lat,
+                lon_default=hass_lon,
             ),
         )
 
@@ -95,7 +114,7 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             lat = user_input[CONF_LATITUDE]
             lon = user_input[CONF_LONGITUDE]
             name = user_input.get(CONF_NAME) or current.get(CONF_NAME) or DEFAULT_NAME
-            new_unique_id = f"smhi_{round(lat, 3)}_{round(lon, 3)}"
+            new_unique_id = _unique_id(lat, lon)
 
             # Allow changing coordinates during reconfigure, but block duplicates.
             for existing in self._async_current_entries():
@@ -119,21 +138,10 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_NAME,
-                        default=current.get(CONF_NAME, DEFAULT_NAME),
-                    ): str,
-                    vol.Required(
-                        CONF_LATITUDE,
-                        default=current.get(CONF_LATITUDE, self.hass.config.latitude),
-                    ): cv.latitude,
-                    vol.Required(
-                        CONF_LONGITUDE,
-                        default=current.get(CONF_LONGITUDE, self.hass.config.longitude),
-                    ): cv.longitude,
-                }
+            data_schema=_location_schema(
+                name_default=current.get(CONF_NAME, DEFAULT_NAME),
+                lat_default=current.get(CONF_LATITUDE, self.hass.config.latitude),
+                lon_default=current.get(CONF_LONGITUDE, self.hass.config.longitude),
             ),
         )
 
@@ -176,8 +184,8 @@ class SmhiLocalOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
 
         current = self._current_options()
-        # Prefer empty warning filter (geometry mode) if previously set to a county
-        warn_default = current.get(CONF_WARNING_AREA, "")
+        # Prefer empty warning filter (geometry mode) if previously set to a county.
+        warn_default = current.get(CONF_WARNING_AREA, "") or ""
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -190,7 +198,7 @@ class SmhiLocalOptionsFlow(config_entries.OptionsFlow):
                     ): vol.All(vol.Coerce(int), vol.Range(min=60, max=3600)),
                     vol.Optional(
                         CONF_WARNING_AREA,
-                        default=warn_default if warn_default is not None else "",
+                        default=warn_default,
                     ): str,
                     vol.Optional(
                         CONF_ENABLE_WATER,
