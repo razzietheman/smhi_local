@@ -44,8 +44,6 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manual lat/lon or use home zone defaults."""
-        errors: dict[str, str] = {}
-
         hass_lat = self.hass.config.latitude
         hass_lon = self.hass.config.longitude
 
@@ -84,14 +82,12 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_LONGITUDE, default=hass_lon): cv.longitude,
                 }
             ),
-            errors=errors,
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle reconfiguration of an existing entry."""
-        errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
         current = {**entry.data, **entry.options}
 
@@ -139,7 +135,6 @@ class SmhiLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ): cv.longitude,
                 }
             ),
-            errors=errors,
         )
 
     @staticmethod

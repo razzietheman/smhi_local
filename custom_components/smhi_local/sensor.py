@@ -404,8 +404,11 @@ class SmhiWarningSensor(SmhiEntity, SensorEntity):
         }
 
 
-class SmhiWaterSensor(SmhiEntity, SensorEntity):
-    """Optional hydro/ocean observation sensors."""
+class _SmhiOptionalObservationSensor(SmhiEntity, SensorEntity):
+    """Base for optional observation sensors (water/ice)."""
+
+    _round_decimals = 2
+    _text_keys: set[str] = set()
 
     def __init__(
         self,
@@ -413,6 +416,8 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         entry: ConfigEntry,
         device_name: str,
         desc: dict[str, Any],
+        *,
+        unique_prefix: str,
     ) -> None:
         super().__init__(coordinator)
         self._entry = entry
@@ -421,70 +426,85 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         self._state_class_cfg = desc.get("state_class")
         dc = desc.get("device_class")
         self._device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
-        self._attr_unique_id = f"{entry.entry_id}_water_{self._key}"
+        self._is_text = self._key in self._text_keys
+        self._attr_unique_id = f"{entry.entry_id}_{unique_prefix}_{self._key}"
         self._attr_translation_key = self._key
-        # Do NOT set _attr_device_class – property clears it for text states
         self._attr_device_info = _device_info(entry, device_name)
 
-    def _water_enabled(self) -> bool:
-        opts = self._entry.options
-        if not bool(opts.get(CONF_ENABLE_WATER, False)):
-            return False
-        return opts.get(CONF_WATER_SOURCE) != WATER_SOURCE_OFF
+    def _feature_enabled(self) -> bool:
+        raise NotImplementedError
+
+    def _bundle(self) -> dict[str, Any] | None:
+        raise NotImplementedError
 
     @property
     def available(self) -> bool:
         # Keep previously-created entities available when disabled so they show a
         # clear translated disabled state instead of becoming orphaned/broken in UI.
-        if not self._water_enabled():
-            return True
-        return super().available
+        return True if not self._feature_enabled() else super().available
 
     @property
     def native_value(self) -> float | int | str | None:
-        if not self._water_enabled():
+        if not self._feature_enabled():
             return DISABLED_VALUE
-        bundle = self.coordinator.water_bundle()
-        if not bundle:
-            return None
-        val = bundle.get(self._key)
-        if val is None:
-            return None
-        if self._key == "water_station":
+        val = (self._bundle() or {}).get(self._key)
+        if val is None or self._is_text:
             return val
         try:
             f = float(val)
-            return round(f, 2) if not float(f).is_integer() else int(f)
+            return round(f, self._round_decimals) if not float(f).is_integer() else int(f)
         except (TypeError, ValueError):
             return val
 
     @property
     def device_class(self):
-        if not self._water_enabled() or self._key == "water_station":
+        if self._is_text or not self._feature_enabled():
             return None
         return self._device_class
 
     @property
     def state_class(self):
-        if not self._water_enabled() or self._key == "water_station":
+        if self._is_text or not self._feature_enabled() or not self._state_class_cfg:
             return None
-        return (
-            _STATE_CLASS_MAP.get(self._state_class_cfg)
-            if self._state_class_cfg
-            else None
-        )
+        return _STATE_CLASS_MAP.get(self._state_class_cfg)
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if not self._water_enabled() or self._key == "water_station":
+        if self._is_text or not self._feature_enabled():
             return None
         return self._unit
 
+    def _disabled_attributes(self) -> dict[str, Any]:
+        return {"enabled": False, "status": DISABLED_VALUE}
+
+
+class SmhiWaterSensor(_SmhiOptionalObservationSensor):
+    """Optional water observation sensors (ocean/hydro)."""
+
+    _round_decimals = 2
+    _text_keys = {"water_station"}
+
+    def __init__(
+        self,
+        coordinator: SmhiLocalCoordinator,
+        entry: ConfigEntry,
+        device_name: str,
+        desc: dict[str, Any],
+    ) -> None:
+        super().__init__(coordinator, entry, device_name, desc, unique_prefix="water")
+
+    def _feature_enabled(self) -> bool:
+        opts = self._entry.options
+        return bool(opts.get(CONF_ENABLE_WATER, False)) and opts.get(CONF_WATER_SOURCE) != WATER_SOURCE_OFF
+
+    def _bundle(self) -> dict[str, Any] | None:
+        return self.coordinator.water_bundle()
+
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        if not self._water_enabled():
-            return {"enabled": False, "status": DISABLED_VALUE}
-        bundle = self.coordinator.water_bundle()
+        if not self._feature_enabled():
+            return self._disabled_attributes()
+        bundle = self._bundle()
         if not bundle:
             return {"enabled": True}
         return {
@@ -495,8 +515,11 @@ class SmhiWaterSensor(SmhiEntity, SensorEntity):
         }
 
 
-class SmhiIceSensor(SmhiEntity, SensorEntity):
+class SmhiIceSensor(_SmhiOptionalObservationSensor):
     """Optional ice observation sensors (hydroobs, seasonal)."""
+
+    _round_decimals = 1
+    _text_keys = {"ice_station", "ice_observed_at", "ice_status"}
 
     def __init__(
         self,
@@ -505,73 +528,19 @@ class SmhiIceSensor(SmhiEntity, SensorEntity):
         device_name: str,
         desc: dict[str, Any],
     ) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._key = desc["key"]
-        self._unit = desc.get("unit")
-        self._state_class_cfg = desc.get("state_class")
-        dc = desc.get("device_class")
-        self._device_class = _DEVICE_CLASS_MAP.get(dc) if dc else None
-        self._attr_unique_id = f"{entry.entry_id}_ice_{self._key}"
-        self._attr_translation_key = self._key
-        self._attr_device_info = _device_info(entry, device_name)
+        super().__init__(coordinator, entry, device_name, desc, unique_prefix="ice")
 
-    def _ice_enabled(self) -> bool:
+    def _feature_enabled(self) -> bool:
         return bool(self._entry.options.get(CONF_ENABLE_ICE, False))
 
-    @property
-    def available(self) -> bool:
-        # Keep previously-created entities available when disabled so they show a
-        # clear translated disabled state instead of becoming orphaned/broken in UI.
-        if not self._ice_enabled():
-            return True
-        return super().available
-
-    @property
-    def native_value(self) -> float | int | str | None:
-        if not self._ice_enabled():
-            return DISABLED_VALUE
-        bundle = self.coordinator.ice_bundle()
-        if not bundle:
-            return None
-        val = bundle.get(self._key)
-        if val is None:
-            return None
-        if self._key in ("ice_station", "ice_observed_at", "ice_status"):
-            return val
-        try:
-            f = float(val)
-            return round(f, 1) if not float(f).is_integer() else int(f)
-        except (TypeError, ValueError):
-            return val
-
-    @property
-    def device_class(self):
-        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
-            return None
-        return self._device_class
-
-    @property
-    def state_class(self):
-        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
-            return None
-        return (
-            _STATE_CLASS_MAP.get(self._state_class_cfg)
-            if self._state_class_cfg
-            else None
-        )
-
-    @property
-    def native_unit_of_measurement(self) -> str | None:
-        if not self._ice_enabled() or self._key in ("ice_station", "ice_observed_at", "ice_status"):
-            return None
-        return self._unit
+    def _bundle(self) -> dict[str, Any] | None:
+        return self.coordinator.ice_bundle()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        if not self._ice_enabled():
-            return {"enabled": False, "status": DISABLED_VALUE}
-        bundle = self.coordinator.ice_bundle()
+        if not self._feature_enabled():
+            return self._disabled_attributes()
+        bundle = self._bundle()
         if not bundle:
             return {"enabled": True}
         return {
