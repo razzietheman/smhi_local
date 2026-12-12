@@ -381,6 +381,7 @@ def test_formatting_helpers(monkeypatch):
 def test_cache_more_branches():
     # should_refresh_optional True when no previous value
     assert cache.should_refresh_optional(None, counter=2, interval=6) is True
+    assert cache.should_refresh_optional({"x": 1}, counter=2, interval=6, has_value_key="missing") is True
     # water_should_use_cached False when manual id
     assert cache.water_should_use_cached(manual_id="123", previous={"water_level": 1}, counter=2) is False
     # resolve_water_fetch_plan keeps manual id
@@ -437,3 +438,79 @@ def test_api_forecast_fire_and_ice_cache_more_branches(monkeypatch):
     assert cache.ice_has_data({"ice_thickness": 10}) is True
     assert cache.ice_should_use_cached(manual_id="1", previous={"ice_thickness": 10}, counter=2) is False
     assert cache.ice_should_use_cached(manual_id=None, previous={"ice_thickness": None}, counter=2) is False
+
+def test_more_formatting_and_cache_edges():
+    # formatting: cover visibility float formatting
+    txt = formatting._visibility_text(1.5, "2026-12-12T10:00:00+00:00")
+    assert "(1.5 km)" in txt
+
+    # cache: apply_water_cache_result no alias when same source
+    wcache = {}
+    key = cache.station_cache_key(1, 2, cache.WATER_SOURCE_HYDRO, None)
+    changed = cache.apply_water_cache_result(
+        water_station_cache=wcache,
+        cache_key=key,
+        lat=1,
+        lon=2,
+        source=cache.WATER_SOURCE_HYDRO,
+        manual_id=None,
+        result={"station_id": "S1", "water_station": "A", "water_station_distance": 1, "source": cache.WATER_SOURCE_HYDRO},
+        fetch_source=cache.WATER_SOURCE_HYDRO,
+    )
+    assert changed is True
+    assert list(wcache.keys()) == [key]
+
+    # cache: manual id means no alias and unchanged on second apply
+    wcache2 = {}
+    keym = cache.station_cache_key(1, 2, cache.WATER_SOURCE_HYDRO, "M1")
+    changed1 = cache.apply_water_cache_result(
+        water_station_cache=wcache2,
+        cache_key=keym,
+        lat=1,
+        lon=2,
+        source=cache.WATER_SOURCE_HYDRO,
+        manual_id="M1",
+        result={"station_id": "M1", "water_station": "A", "water_station_distance": 1, "source": cache.WATER_SOURCE_HYDRO},
+        fetch_source=cache.WATER_SOURCE_HYDRO,
+    )
+    changed2 = cache.apply_water_cache_result(
+        water_station_cache=wcache2,
+        cache_key=keym,
+        lat=1,
+        lon=2,
+        source=cache.WATER_SOURCE_HYDRO,
+        manual_id="M1",
+        result={"station_id": "M1", "water_station": "A", "water_station_distance": 1, "source": cache.WATER_SOURCE_HYDRO},
+        fetch_source=cache.WATER_SOURCE_HYDRO,
+    )
+    assert changed1 is True
+    assert changed2 is False
+
+
+def test_api_forecast_more_strang_and_fire_branches(monkeypatch):
+    monkeypatch.setattr(api_forecast, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+
+    # strang: no report_error on non-200 just returns status
+    session = _Session([_Resp(500, reason="oops")])
+    out = asyncio.run(api_forecast.async_fetch_strang_sunshine_today(session, 58.39, 13.84))
+    assert out["strang_sunshine_status"] == "http_500"
+
+    # fire: network error without report_error returns None quietly
+    session = _Session([TimeoutError("slow"), TimeoutError("slow"), TimeoutError("slow")])
+    out = asyncio.run(api_forecast.async_fetch_fire(session, "u"))
+    assert out is None
+
+def test_api_forecast_transient_retry_then_success_snow1g(monkeypatch):
+    monkeypatch.setattr(api_forecast, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+    session = _Session([
+        _Resp(503, {}, reason="tmp"),
+        _Resp(200, {
+            "timeSeries": [{"time": "2026-01-01T00:00:00Z", "data": {"air_temperature": 1.0}}],
+            "createdTime": "c",
+            "referenceTime": "r",
+            "geometry": {"coordinates": [[13.84, 58.39]]},
+        }),
+    ])
+    out = asyncio.run(api_forecast.async_fetch_snow1g(session, "u", normalize_entry=lambda x: {"time": x["time"], "data": x["data"]}))
+    assert out is not None
+    assert out["timeSeries"][0]["data"]["air_temperature"] == 1.0
