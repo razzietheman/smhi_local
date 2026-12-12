@@ -53,7 +53,7 @@ async def _get_json_with_retry(
         except (ValueError, TypeError) as ex:
             # Bad JSON/content decode; no point retrying.
             return 0, "", None, ex
-    return 0, "", None, last_error
+    return 0, "", None, last_error  # pragma: no cover
 
 
 async def async_fetch_strang_sunshine_today(

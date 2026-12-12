@@ -51,9 +51,9 @@ def _make_coord():
     coord._ice_poll_counter = 0
     coord._store = SimpleNamespace(async_save=lambda payload: None)
     coord.hass = SimpleNamespace()
-    coord.entry = SimpleNamespace(options={}, data={})
-    coord.latitude = 58.39
-    coord.longitude = 13.84
+    # latitude/longitude are properties derived from entry.data.
+    coord.entry = SimpleNamespace(options={}, data={"latitude": 58.39, "longitude": 13.84})
+    coord._resolved_location = lambda: (58.39, 13.84)
     return coord
 
 
@@ -83,7 +83,9 @@ def test_fetch_water_and_ice_return_empty_when_no_station(monkeypatch):
 
     monkeypatch.setattr(api_observations, "_obs_nearest_station", _none)
     out_w = asyncio.run(async_fetch_water(_Session([]), 58.0, 13.0, "ocean", None))
-    assert out_w["source"] is None
+    # API keeps requested source but returns no resolved station payload.
+    assert out_w["source"] == "ocean"
+    assert out_w["water_station"] is None
     out_i = asyncio.run(async_fetch_ice(_Session([]), 58.0, 13.0, None))
     assert out_i["ice_thickness"] is None
 
@@ -192,16 +194,17 @@ def test_coordinator_observation_throttle_returns_previous():
 
     out = asyncio.run(
         coord._async_fetch_observation(
-            previous=coord._last_good["water"],
+            layer="water",
             manual_id=None,
-            cache_lookup=lambda: ("k", None),
+            previous=coord._last_good["water"],
             counter_name="_water_poll_counter",
-            poll_interval=6,
+            cache_lookup=lambda: ("k", None),
+            should_use_cached=lambda *, previous, counter: True,
             fetch=_fetch,
             apply_cache_result=lambda **k: False,
         )
     )
-    # counter becomes 1, not multiple of 6 and previous exists => previous returned
+    # should_use_cached => previous returned without calling fetch
     assert out == {"water_level": 1}
 
 

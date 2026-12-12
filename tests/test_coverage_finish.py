@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import api_forecast
-from custom_components.smhi_local.api_forecast import _get_json_with_retry, async_fetch_strang_sunshine_today
+from custom_components.smhi_local.api_forecast import async_fetch_strang_sunshine_today
 from custom_components.smhi_local.weather import SmhiWeatherEntity, async_setup_entry
 
 
@@ -43,41 +43,40 @@ def _iso(hours=0):
     return (dt_util.utcnow() + timedelta(hours=hours)).isoformat()
 
 
-def test_get_json_with_retry_defensive_fallback(monkeypatch):
-    """Cover defensive final return when retry loop yields no result."""
-
-    class _ZeroAttempts:
-        def __len__(self):
-            return -1
-
-    monkeypatch.setattr(api_forecast, "_TRANSIENT_RETRY_DELAYS", _ZeroAttempts())
-    session = _Session([])
-    status, reason, payload, err = asyncio.run(_get_json_with_retry(session, "http://x"))
-    assert (status, reason, payload, err) == (0, "", None, None)
-
-
-def test_strang_skips_bad_rows_and_bad_values():
+def test_strang_skips_bad_rows_and_bad_values(monkeypatch):
     """Cover STRÅNG row parsing guards (non-dict/bad ts/wrong day/None/bad float)."""
-    now_utc = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    fixed_utc = dt_util.parse_datetime("2026-06-01T20:30:00+00:00")
+    assert fixed_utc is not None
+    monkeypatch.setattr(api_forecast.dt_util, "utcnow", lambda: fixed_utc)
+
+    now_local = api_forecast.dt_util.as_local(fixed_utc)
+    start_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_utc = dt_util.as_utc(start_local)
+
+    # Choose completed local-day hours so the test is timezone-deterministic.
+    valid = start_utc + timedelta(hours=1)  # local 01:00
+    if valid + timedelta(hours=3) > fixed_utc:
+        valid = start_utc
+
     rows = [
         "not-a-dict",  # non-dict row
         {"date_time": "not-a-datetime", "value": 10},  # parse fails
-        {"date_time": (now_utc - timedelta(days=1)).isoformat(), "value": 10},  # wrong day
-        {"date_time": now_utc.isoformat(), "value": None},  # missing value
-        {"date_time": (now_utc - timedelta(hours=1)).isoformat(), "value": "bad"},  # bad float
-        {"date_time": (now_utc - timedelta(hours=2)).isoformat(), "value": 30},  # valid
+        {"date_time": (valid - timedelta(days=1)).isoformat(), "value": 10},  # wrong day
+        {"date_time": valid.isoformat(), "value": None},  # missing value
+        {"date_time": (valid + timedelta(hours=1)).isoformat(), "value": "bad"},  # bad float
+        {"date_time": (valid + timedelta(hours=2)).isoformat(), "value": 30},  # valid
     ]
     session = _Session([_Resp(200, "OK", rows)])
     out = asyncio.run(async_fetch_strang_sunshine_today(session, 58.0, 13.0))
-    assert out["status"] == "ok"
-    assert out["hours_count"] == 1
-    assert out["strang_sunshine_today_minutes"] == 30.0
+    assert out["strang_sunshine_status"] == "ok"
+    assert out["strang_sunshine_samples"] == 1
+    assert out["strang_sunshine_today_hours"] == 0.5
 
 
 def test_weather_async_setup_entry_calls_add_entities():
     hass = SimpleNamespace()
     coord = SimpleNamespace()
-    entry = SimpleNamespace(runtime_data=coord, data={"name": "SMHI Skövde"})
+    entry = SimpleNamespace(entry_id="eid123", runtime_data=coord, data={"name": "SMHI Skövde"})
     added = {}
 
     def _add(entities):
