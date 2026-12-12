@@ -38,7 +38,11 @@ from custom_components.smhi_local.derived_forecast import (
     nearest_entry,
     round_location,
 )
-from custom_components.smhi_local.formatting import format_local_time, relative_when_sv, visibility_text
+from custom_components.smhi_local.formatting import (
+    _format_local_time as format_local_time,
+    _relative_when_sv as relative_when_sv,
+    _visibility_text as visibility_text,
+)
 from custom_components.smhi_local.sensor import (
     SmhiDerivedSensor,
     SmhiFieldSensor,
@@ -369,7 +373,7 @@ def test_compute_current_and_derived_smoke():
         now_ts=now.timestamp(),
         bad_visibility_km=10.0,
         format_local_time=format_local_time,
-        visibility_text=lambda vis, iso: visibility_text(vis, iso, format_local_time_func=format_local_time),
+        visibility_text=visibility_text,
         relative_when_sv=relative_when_sv,
     )
     assert derived["precip_next_12h"] >= 0.0
