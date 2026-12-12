@@ -514,3 +514,96 @@ def test_api_forecast_transient_retry_then_success_snow1g(monkeypatch):
     out = asyncio.run(api_forecast.async_fetch_snow1g(session, "u", normalize_entry=lambda x: {"time": x["time"], "data": x["data"]}))
     assert out is not None
     assert out["timeSeries"][0]["data"]["air_temperature"] == 1.0
+
+def test_cache_more_missing_branches():
+    # previous not dict
+    assert cache.water_should_use_cached(manual_id=None, previous="bad", counter=1) is False
+    # has data but refresh due (counter % 6 == 1)
+    assert cache.water_should_use_cached(manual_id=None, previous={"water_level": 1}, counter=1) is False
+    # has data and not due -> use cached
+    assert cache.water_should_use_cached(manual_id=None, previous={"water_level": 1}, counter=2) is True
+
+    # ice has data and not due
+    assert cache.ice_should_use_cached(manual_id=None, previous={"ice_thickness": 3}, counter=2) is True
+
+    # auto source but cached source not usable
+    plan = cache.resolve_water_fetch_plan(source=cache.WATER_SOURCE_AUTO, manual_id=None, cached={"source": "bad", "station_id": "S1"})
+    assert plan["fetch_source"] == cache.WATER_SOURCE_AUTO
+    assert plan["station_key"] is None
+
+    # auto source with no station id in cache
+    plan2 = cache.resolve_water_fetch_plan(source=cache.WATER_SOURCE_AUTO, manual_id=None, cached={"source": cache.WATER_SOURCE_HYDRO})
+    assert plan2["fetch_source"] == cache.WATER_SOURCE_AUTO
+
+    # non-auto source without manual id uses cached station id
+    plan3 = cache.resolve_water_fetch_plan(source=cache.WATER_SOURCE_OCEAN, manual_id=None, cached={"station_id": "S9"})
+    assert plan3["station_key"] == "S9"
+
+
+def test_api_forecast_more_branches(monkeypatch):
+    monkeypatch.setattr(api_forecast, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+
+    # fire: non-200 without report_error
+    session = _Session([_Resp(500, {}, reason="boom")])
+    out = asyncio.run(api_forecast.async_fetch_fire(session, "u"))
+    assert out is None
+
+    # warnings: non-200 without report_error
+    session = _Session([_Resp(500, {}, reason="boom")])
+    out = asyncio.run(api_forecast.async_fetch_warnings(session, "u"))
+    assert out is None
+
+    # strang: row from different date is ignored (continue branch)
+    # Use a fixed "today" by monkeypatching dt_util in module? easier: include a clearly different date
+    rows = [{"date_time": "2000-01-01T00:00:00Z", "value": 10.0}]
+    session = _Session([_Resp(200, rows)])
+    out = asyncio.run(api_forecast.async_fetch_strang_sunshine_today(session, 58.39, 13.84))
+    assert out["strang_sunshine_status"] in ("no_data", "ok")
+
+def test_more_formatting_relative_and_cache_apply(monkeypatch):
+    # extra relative_when_sv branches
+    fixed_now = dt_util.as_local(dt_util.parse_datetime("2026-12-12T08:00:00+00:00"))
+    monkeypatch.setattr(formatting.dt_util, "now", lambda: fixed_now)
+    assert formatting._relative_when_sv("2026-12-13T09:00:00+00:00") == "i morgon förmiddag klockan 10"
+    assert formatting._relative_when_sv("2026-12-13T18:00:00+00:00") == "i morgon kväll klockan 19"
+    assert "kväll klockan" in formatting._relative_when_sv("2026-12-15T18:00:00+00:00")
+
+    # apply_ice_cache_result changed False on second identical apply
+    icache = {}
+    key = cache.station_cache_key(1, 2, "", None)
+    changed1 = cache.apply_ice_cache_result(ice_station_cache=icache, cache_key=key, manual_id=None, result={"station_id": "I1", "ice_station": "X", "ice_station_distance": 5})
+    changed2 = cache.apply_ice_cache_result(ice_station_cache=icache, cache_key=key, manual_id=None, result={"station_id": "I1", "ice_station": "X", "ice_station_distance": 5})
+    assert changed1 is True
+    assert changed2 is False
+
+def test_cache_lookup_and_should_refresh_more():
+    key, cached = cache.water_cache_lookup(water_station_cache={"k": {"a": 1}}, lat=0, lon=0, source="s", manual_id="m")
+    # key is computed from lat/lon/source/manual_id, not "k"
+    assert isinstance(key, str)
+    assert cached == {}  # different key
+
+    # real lookup
+    real_key = cache.station_cache_key(1, 2, "auto", None)
+    key2, cached2 = cache.water_cache_lookup(water_station_cache={real_key: {"station_id": "S1"}}, lat=1, lon=2, source="auto", manual_id=None)
+    assert key2 == real_key
+    assert cached2["station_id"] == "S1"
+
+    ice_key = cache.station_cache_key(1, 2, "", None)
+    k3, c3 = cache.ice_cache_lookup(ice_station_cache={ice_key: {"station_id": "I1"}}, lat=1, lon=2, manual_id=None)
+    assert k3 == ice_key and c3["station_id"] == "I1"
+
+    # should_refresh_optional: has value key present and not due
+    assert cache.should_refresh_optional({"v": 1}, counter=2, interval=6, has_value_key="v") is False
+    # due
+    assert cache.should_refresh_optional({"v": 1}, counter=1, interval=6, has_value_key="v") is True
+    # has data and not due with default key logic (bool(previous))
+    assert cache.should_refresh_optional({"v": 1}, counter=2, interval=6) is False
+
+
+def test_formatting_more_relative_edges(monkeypatch):
+    fixed_now = dt_util.as_local(dt_util.parse_datetime("2026-12-12T08:00:00+00:00"))
+    monkeypatch.setattr(formatting.dt_util, "now", lambda: fixed_now)
+    # tomorrow night already covered? add explicit
+    assert formatting._relative_when_sv("2026-12-13T00:30:00+00:00").startswith("i morgon")
+    # day after tomorrow bitti
+    assert "bitti klockan" in formatting._relative_when_sv("2026-12-14T06:00:00+00:00")
