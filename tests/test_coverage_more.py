@@ -169,12 +169,15 @@ def test_coordinator_async_load_cache_handles_error_and_restores():
             "location": {"latitude": 58.39, "longitude": 13.84},
             "last_good": {
                 "timeSeries": [{"time": "2026-01-01T00:00:00Z"}],
-                "location": {"latitude": 58.39, "longitude": 13.84},
+                # guard_restored_cache_state checks top-level lat/lon on last_good
+                "latitude": 58.39,
+                "longitude": 13.84,
             },
             "last_cloud_base": 100.0,
             "last_cloud_top": 200.0,
-            "water_station_cache": {"a": 1},
-            "ice_station_cache": {"b": 2},
+            # cache_map keeps only dict values
+            "water_station_cache": {"a": {"station_id": "1"}},
+            "ice_station_cache": {"b": {"station_id": "2"}},
         }
 
     coord2 = _make_coord()
@@ -182,7 +185,8 @@ def test_coordinator_async_load_cache_handles_error_and_restores():
     asyncio.run(coord2.async_load_cache())
     assert coord2._last_good is not None
     assert coord2._last_cloud_base == 100.0
-    assert coord2._water_station_cache == {"a": 1}
+    assert coord2._water_station_cache == {"a": {"station_id": "1"}}
+    assert coord2._ice_station_cache == {"b": {"station_id": "2"}}
 
 
 def test_coordinator_observation_throttle_returns_previous():

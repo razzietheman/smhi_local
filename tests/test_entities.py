@@ -27,7 +27,7 @@ UTC = dt.UTC
 
 
 def point(minutes_from_now: float, temp: float) -> dict:
-    stamp = dt_util.now() + dt.timedelta(minutes=minutes_from_now)
+    stamp = dt_util.utcnow() + dt.timedelta(minutes=minutes_from_now)
     return {
         "time": stamp.isoformat(),
         "data": {
@@ -108,7 +108,11 @@ def test_daily_and_hourly_forecasts_skip_past_points():
     daily = asyncio.run(entity.async_forecast_daily())
 
     assert len(hourly) == 2
-    assert len(daily) == 2
+    expected_days = {
+        dt_util.as_local(dt_util.parse_datetime(series[2]["time"])).date().isoformat(),
+        dt_util.as_local(dt_util.parse_datetime(series[3]["time"])).date().isoformat(),
+    }
+    assert len(daily) == len(expected_days)
     assert all(entry["datetime"] != series[0]["time"] for entry in daily)
 
 
