@@ -470,9 +470,11 @@ def test_sensor_device_info_and_basic_entities():
     assert warn_summary.native_value == "Inga varningar"
     assert warn_summary.extra_state_attributes["warnings"] == []
 
-    field = SmhiFieldSensor(coord, entry, "SMHI", SENSOR_TYPES[0])
+    field_desc = next((d for d in SENSOR_TYPES if d["key"] == "air_temperature"), SENSOR_TYPES[0])
+    field = SmhiFieldSensor(coord, entry, "SMHI", field_desc)
     assert field.native_value == 1.2
-    assert field.extra_state_attributes["reference_time"] == "2026-01-01T00:00:00Z"
+    # SmhiFieldSensor only adds extra attrs for wind direction/cloud altitude keys.
+    assert field.extra_state_attributes == {}
 
 
 def test_coordinator_wrappers_basic():
