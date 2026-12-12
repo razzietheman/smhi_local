@@ -277,24 +277,26 @@ def test_manual_station_id_is_not_silently_ignored(caplog):
 
 
 def test_timeouts_are_logged_concisely_and_throttled(caplog):
-    """A host outage must not produce one traceback per poll per layer."""
+    """A transient outage must not spam warnings when cache exists."""
     coord = make_coordinator(TimeoutSession())
     coord._last_good = previous_cache()
 
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG, logger="custom_components.smhi_local.coordinator"):
         asyncio.run(coord._async_update_data())
         asyncio.run(coord._async_update_data())
 
     warnings = [
         r for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message
     ]
-    assert len(warnings) == 4  # snow1g, fire, warnings, strang – once each
-    assert any("snow1g" in r.message and "TimeoutError" in r.message for r in warnings)
-    assert any("strang" in r.message and "TimeoutError" in r.message for r in warnings)
-    assert all("Traceback" not in r.message for r in warnings)
+    assert warnings == []
+    debug_msgs = [r.message for r in caplog.records if r.levelno == logging.DEBUG and "SMHI " in r.message]
+    assert any("snow1g" in m and "tillfälligt fel" in m and "använder cache" in m for m in debug_msgs)
+    assert any("strang" in m and "tillfälligt fel" in m and ("ingen cache" in m or "använder cache" in m) for m in debug_msgs)
+    # throttled second pass should not emit another warning-level summary
+    assert all("Traceback" not in r.message for r in caplog.records)
 
 
-def test_http_errors_log_status_without_html_body(caplog):
+def test_http_errors_with_cache_are_demoted_to_debug(caplog):
     session = FakeSession(
         snow=FakeResponse({}, status=503, reason="Service Unavailable"),
         fire=FakeResponse({}, status=503, reason="Service Unavailable"),
@@ -303,11 +305,15 @@ def test_http_errors_log_status_without_html_body(caplog):
     coord = make_coordinator(session)
     coord._last_good = previous_cache()
 
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.DEBUG, logger="custom_components.smhi_local.coordinator"):
         asyncio.run(coord._async_update_data())
 
-    assert "HTTP 503" in caplog.text
-    assert "<html>" not in caplog.text
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message]
+    assert warnings == []
+    debug_msgs = [r.message for r in caplog.records if r.levelno == logging.DEBUG and "SMHI " in r.message]
+    assert any("SMHI snow1g" in m and "tillfälligt fel" in m and "HTTP 503" in m and "använder cache" in m for m in debug_msgs)
+    assert any("SMHI fire" in m and "tillfälligt fel" in m and "HTTP 503" in m and "använder cache" in m for m in debug_msgs)
+    assert "<html>" not in caplog.text.lower()
 
 def test_strang_sunshine_404_returns_not_available():
     coord = make_coordinator(FakeSession(snow=FakeResponse({}, status=404)))
@@ -649,3 +655,19 @@ def test_async_load_cache_ignores_station_cache_for_different_location():
     assert coord._last_cloud_top is None
     assert coord._water_station_cache == {}
     assert coord._ice_station_cache == {}
+
+def test_transient_http_errors_without_cache_warn_clearly(caplog):
+    session = FakeSession(
+        snow=FakeResponse({}, status=503, reason="Service Unavailable"),
+        fire=FakeResponse({}, status=503, reason="Service Unavailable"),
+        warnings=FakeResponse({}, status=503, reason="Service Unavailable"),
+    )
+    coord = make_coordinator(session)
+    coord._last_good = {}  # no usable cache
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.smhi_local.coordinator"):
+        asyncio.run(coord._async_update_data())
+
+    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message]
+    assert any("SMHI snow1g" in m and "tillfälligt fel" in m and "ingen cache att använda" in m for m in warnings)
+    assert any("SMHI fire" in m and "tillfälligt fel" in m and "ingen cache att använda" in m for m in warnings)

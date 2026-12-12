@@ -272,6 +272,40 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (OSError, ValueError, TypeError, RuntimeError) as err:
             _LOGGER.warning("SMHI Local: could not save persistent cache (%s)", err)
 
+    def _has_cached_layer(self, layer: str) -> bool:
+        """Return True when a previous good value exists for a failed layer."""
+        prev = self._last_good
+        if not isinstance(prev, dict):
+            return False
+        if layer == "snow1g":
+            return bool(prev.get("timeSeries"))
+        if layer == "fire":
+            return prev.get("fire") is not None
+        if layer == "warnings":
+            return isinstance(prev.get("warnings"), list)
+        if layer == "water":
+            return isinstance(prev.get("water"), dict) and bool(prev.get("water"))
+        if layer == "ice":
+            return isinstance(prev.get("ice"), dict) and bool(prev.get("ice"))
+        # Best-effort layers (e.g. STRÅNG) have no user-visible stale fallback.
+        return False
+
+    @staticmethod
+    def _is_transient_fetch_error(reason: str) -> bool:
+        reason_l = str(reason or "").lower()
+        transient_markers = (
+            "http 429",
+            "http 502",
+            "http 503",
+            "http 504",
+            "timeout",
+            "clienterror",
+            "temporarily unavailable",
+            "service unavailable",
+            "too many requests",
+        )
+        return any(marker in reason_l for marker in transient_markers)
+
     def _report_fetch_error(self, layer: str, reason: str) -> None:
         """Log a fetch failure concisely, throttled per data layer."""
         decision = _fetch_error_log_decision(
@@ -282,11 +316,43 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._last_fetch_error_log[layer] = decision["last"]
         self._fetch_error_counts[layer] = decision["count"]
+        has_cache = self._has_cached_layer(layer)
+        transient = self._is_transient_fetch_error(reason)
+        best_effort = layer in {"strang"}
+
         if not decision["should_warn"]:
             _LOGGER.debug("SMHI %s: %s (throttled)", layer, reason)
             return
+
         hidden = int(decision["hidden"])
         suffix = f" ({hidden} more failed attempts)" if hidden else ""
+        if transient and has_cache:
+            _LOGGER.debug(
+                "SMHI %s: tillfälligt fel (%s), använder cache%s",
+                layer,
+                reason,
+                suffix,
+            )
+            return
+
+        if transient and best_effort:
+            _LOGGER.debug(
+                "SMHI %s: tillfälligt fel (%s), ingen cache%s",
+                layer,
+                reason,
+                suffix,
+            )
+            return
+
+        if transient:
+            _LOGGER.warning(
+                "SMHI %s: tillfälligt fel (%s), ingen cache att använda%s",
+                layer,
+                reason,
+                suffix,
+            )
+            return
+
         _LOGGER.warning("SMHI %s: %s%s", layer, reason, suffix)
 
     def _nearest_entry(
