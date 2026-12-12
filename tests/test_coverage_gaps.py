@@ -10,7 +10,18 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import __init__ as smhi_init
 from custom_components.smhi_local import api_observations as obs
-from custom_components.smhi_local.coordinator import SmhiLocalCoordinator, _is_night, _symbol_to_condition, _sunshine_hours_today
+from custom_components.smhi_local.const import (
+    DOMAIN,
+    FIRE_SENSOR_TYPES,
+    META_SENSOR_TYPES,
+    SENSOR_TYPES,
+    WARNING_SENSOR_TYPES,
+)
+from custom_components.smhi_local.coordinator import (
+    _is_night,
+    _sunshine_hours_today,
+    _symbol_to_condition,
+)
 from custom_components.smhi_local.derived_forecast import (
     _cloud_altitude_from_series,
     _cloud_type,
@@ -30,20 +41,13 @@ from custom_components.smhi_local.derived_forecast import (
 from custom_components.smhi_local.formatting import format_local_time, relative_when_sv, visibility_text
 from custom_components.smhi_local.sensor import (
     SmhiDerivedSensor,
+    SmhiFieldSensor,
     SmhiFireSensor,
     SmhiMetaSensor,
     SmhiWarningSensor,
-    SmhiFieldSensor,
     _device_info,
 )
 from custom_components.smhi_local.weather import SmhiWeatherEntity, _f, _forecast_interval_hours, _i
-from custom_components.smhi_local.const import (
-    DOMAIN,
-    FIRE_SENSOR_TYPES,
-    META_SENSOR_TYPES,
-    SENSOR_TYPES,
-    WARNING_SENSOR_TYPES,
-)
 
 UTC = dt.UTC
 
