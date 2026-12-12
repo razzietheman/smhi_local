@@ -440,7 +440,8 @@ def test_sensor_device_info_and_basic_entities():
     meta = SmhiMetaSensor(coord, entry, "SMHI", meta_desc)
     assert meta.native_value == coord_meta[meta_desc["key"]]
     attrs = meta.extra_state_attributes
-    if "fetched_at" in attrs:
+    # Only forecast_reference/created include fetched_at in attrs.
+    if attrs is not None and "fetched_at" in attrs:
         assert attrs["fetched_at"] == "2026-01-01T00:05:00Z"
 
     derived_desc = next(d for d in [{"key":"sunshine_hours_today","name":"Soltimmar idag","icon":"mdi:white-balance-sunny","unit":"h","state_class":"measurement","device_class":None,"enabled_default":True}])
