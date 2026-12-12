@@ -449,7 +449,11 @@ def test_sensor_device_info_and_basic_entities():
     assert derived.native_value == 3.2
     assert derived.state_class is not None
 
-    fire = SmhiFireSensor(coord, entry, "SMHI", FIRE_SENSOR_TYPES[0])
+    fire_desc = next(d for d in FIRE_SENSOR_TYPES if d["key"] == "fwiindex")
+    coord_fire = dict(coord.fire_bundle())
+    coord_fire.setdefault("fwiindex", 2)
+    coord.fire_bundle = lambda coord_fire=coord_fire: coord_fire
+    fire = SmhiFireSensor(coord, entry, "SMHI", fire_desc)
     assert fire.native_value == 2
 
     warn = SmhiWarningSensor(coord, entry, "SMHI", WARNING_SENSOR_TYPES[0])
