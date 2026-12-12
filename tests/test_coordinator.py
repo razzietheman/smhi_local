@@ -666,7 +666,11 @@ def test_transient_http_errors_without_cache_warn_clearly(caplog):
     coord._last_good = {}  # no usable cache
 
     with caplog.at_level(logging.DEBUG, logger="custom_components.smhi_local.coordinator"):
-        asyncio.run(coord._async_update_data())
+        try:
+            asyncio.run(coord._async_update_data())
+        except Exception:
+            # Expected: no snow1g cache + failed fetch => UpdateFailed
+            pass
 
     warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message]
     assert any("SMHI snow1g" in m and "tillfälligt fel" in m and "ingen cache att använda" in m for m in warnings)

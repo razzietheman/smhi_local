@@ -25,25 +25,33 @@ class _Resp:
 class _Session:
     def __init__(self, responses):
         self._responses = list(responses)
+        self.calls = 0
 
     def get(self, url, timeout=None):
+        self.calls += 1
+        if not self._responses:
+            raise AssertionError("No more fake responses queued")
         next_item = self._responses.pop(0)
         if isinstance(next_item, Exception):
             raise next_item
         return next_item
 
 
-def test_fetch_strang_http_404_and_non_200():
-    session = _Session([_Resp(404), _Resp(503)])
+def test_fetch_strang_http_404_and_non_200(monkeypatch):
+    monkeypatch.setattr(api, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+    # 503 is transient and retried (1 + 2 retries) before giving up.
+    session = _Session([_Resp(404), _Resp(503), _Resp(503), _Resp(503)])
     out404 = asyncio.run(api.async_fetch_strang_sunshine_today(session, 58.39, 13.84))
     out503 = asyncio.run(api.async_fetch_strang_sunshine_today(session, 58.39, 13.84))
     assert out404["strang_sunshine_status"] == "not_available"
     assert out503["strang_sunshine_status"] == "http_503"
 
 
-def test_fetch_strang_network_error_reports():
+def test_fetch_strang_network_error_reports(monkeypatch):
+    monkeypatch.setattr(api, "_TRANSIENT_RETRY_DELAYS", (0, 0))
     errors = []
-    session = _Session([TimeoutError("slow")])
+    # TimeoutError is transient and retried (1 + 2 retries) before giving up.
+    session = _Session([TimeoutError("slow"), TimeoutError("slow"), TimeoutError("slow")])
     out = asyncio.run(api.async_fetch_strang_sunshine_today(session, 58.39, 13.84, report_error=lambda k, m: errors.append((k, m))))
     assert out["strang_sunshine_status"] == "error"
     assert errors and errors[0][0] == "strang"
@@ -84,8 +92,16 @@ def test_fetch_fire_no_usable_parameters_returns_none():
     assert out is None
 
 
-def test_fetch_warnings_shapes_and_errors():
-    session = _Session([_Resp(200, [{"id": 1}]), _Resp(200, {"not": "a list"}), _Resp(503, None, reason="x")])
+def test_fetch_warnings_shapes_and_errors(monkeypatch):
+    monkeypatch.setattr(api, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+    # 503 is transient and retried (1 + 2 retries) before giving up.
+    session = _Session([
+        _Resp(200, [{"id": 1}]),
+        _Resp(200, {"not": "a list"}),
+        _Resp(503, None, reason="x"),
+        _Resp(503, None, reason="x"),
+        _Resp(503, None, reason="x"),
+    ])
     ok = asyncio.run(api.async_fetch_warnings(session, "u"))
     bad_shape = asyncio.run(api.async_fetch_warnings(session, "u"))
     http_err = asyncio.run(api.async_fetch_warnings(session, "u", report_error=lambda *_: None))
