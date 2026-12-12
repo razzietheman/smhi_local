@@ -285,4 +285,5 @@ def test_api_collect_layers_exception_and_invalid_layer():
         report_error=lambda layer, msg: errors.append((layer, msg)),
     ))
     assert ("fire", "RuntimeError: boom") in errors
-    assert result["snow_ok"] is True
+    assert result["_layer_ok"]["snow"] is True
+    assert result["_layer_ok"]["fire"] is False
