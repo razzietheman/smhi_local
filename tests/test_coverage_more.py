@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from custom_components.smhi_local import api_observations
 from custom_components.smhi_local.api_observations import (
     _obs_latest_value,
-    _obs_station_period_keys,
+    _obs_station_periods,
     async_fetch_ice,
     async_fetch_water,
 )
@@ -58,8 +58,8 @@ def _make_coord():
 
 
 def test_obs_station_period_keys_non_dict_and_non_list():
-    assert asyncio.run(_obs_station_period_keys(_Session([_Resp(200, [])]), "b", 1, "s")) == []
-    assert asyncio.run(_obs_station_period_keys(_Session([_Resp(200, {"period": "bad"})]), "b", 1, "s")) == []
+    assert asyncio.run(_obs_station_periods(_Session([_Resp(200, [])]), "b", 1, "s")) == []
+    assert asyncio.run(_obs_station_periods(_Session([_Resp(200, {"period": "bad"})]), "b", 1, "s")) == []
 
 
 def test_obs_latest_value_handles_non_dict_and_bad_shapes():
@@ -154,7 +154,11 @@ def test_coordinator_async_save_cache_noop_and_exception_paths():
 
 def test_coordinator_async_load_cache_handles_error_and_restores():
     coord = _make_coord()
-    coord._store = SimpleNamespace(async_load=lambda: (_ for _ in ()).throw(OSError("bad")))
+
+    async def _boom_load():
+        raise OSError("bad")
+
+    coord._store = SimpleNamespace(async_load=_boom_load)
     asyncio.run(coord.async_load_cache())
 
     async def _load():
