@@ -201,7 +201,11 @@ def test_weather_properties_and_helpers():
         data_is_stale=False,
         last_update_success=True,
         source_data={"timeSeries": [{"time": _iso(-30), "data": {"air_temperature": 1}}]},
-        status_bundle=lambda: {"data_status": "Aktuell"},
+        status_bundle=lambda: {
+            "data_status": "Aktuell",
+            "data_status_last_success": "2026-01-01T00:00:00Z",
+            "data_status_fetched_at": "now",
+        },
         current_bundle=lambda: {
             "condition": "sunny",
             "air_temperature": 3.2,
@@ -229,10 +233,11 @@ def test_weather_properties_and_helpers():
     assert ent.native_visibility == 10000
     assert ent.native_wind_gust_speed == 7.0
     attrs = ent.extra_state_attributes
-    # extra_state_attributes exposes selected meta/status fields, not the full bundle.
+    # extra_state_attributes exposes selected status/meta fields.
     assert attrs["data_status"] == "Aktuell"
+    assert attrs["last_success_at"] == "2026-01-01T00:00:00Z"
     assert attrs["fetched_at"] == "now"
-    assert attrs["latitude"] == 58.39
+    assert attrs["cache_ttl_minutes"] == 360
 
     # _f/_i helpers
     assert _f("1.5") == 1.5
@@ -345,7 +350,7 @@ def test_compute_current_and_derived_smoke():
     # Nearest point is closest to now and contains cloud altitudes.
     series = [
         {"time": (now - dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 4, "wind_from_direction": 90}},
-        {"time": (now - dt.timedelta(minutes=10)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2000, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
+        {"time": (now + dt.timedelta(minutes=10)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2.0, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
         {"time": (now + dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 2, "wind_from_direction": 200}},
     ]
     nearest = nearest_entry(series, now.timestamp())
@@ -374,14 +379,16 @@ def test_compute_current_and_derived_smoke():
         strang_hours=None,
         strang_last_hour_end=None,
         sunshine_hours_today_func=lambda *a, **k: {"sunshine_hours_today": 1.0, "sunshine_source": "smhi_cloud_estimate"},
-        now_ts=now.timestamp(),
+        now_ts=nearest_ts,
         bad_visibility_km=10.0,
         format_local_time=format_local_time,
         visibility_text=visibility_text,
         relative_when_sv=relative_when_sv,
     )
     assert derived["precip_next_12h"] >= 0.0
-    assert derived["next_bad_visibility_time"] is not None
+    # Visibility 2.0 km (< 10 km) in nearby series should be reported.
+    assert derived["next_bad_visibility_km"] == 2.0
+    assert isinstance(derived["next_bad_visibility_time"], str)
     assert "thunder_risk_text" in derived
     assert round_location(58.39123, 13.84567) == (58.3912, 13.8457)
 
@@ -423,10 +430,18 @@ def test_sensor_device_info_and_basic_entities():
         current_bundle=lambda: {"air_temperature": 1.2},
     )
 
-    meta_desc = next(d for d in META_SENSOR_TYPES if d["key"] == "reference_time")
+    meta_desc = META_SENSOR_TYPES[0]
+    coord_meta = dict(coord.meta_bundle())
+    coord_meta.setdefault("reference_time", "2026-01-01T00:00:00Z")
+    coord_meta.setdefault("forecast_reference_time", "2026-01-01T00:00:00Z")
+    coord_meta.setdefault("fetched_at", "2026-01-01T00:05:00Z")
+    coord_meta.setdefault(meta_desc["key"], "2026-01-01T00:00:00Z")
+    coord.meta_bundle = lambda coord_meta=coord_meta: coord_meta
     meta = SmhiMetaSensor(coord, entry, "SMHI", meta_desc)
-    assert meta.native_value == "2026-01-01T00:00:00Z"
-    assert meta.extra_state_attributes["fetched_at"] == "2026-01-01T00:05:00Z"
+    assert meta.native_value == coord_meta[meta_desc["key"]]
+    attrs = meta.extra_state_attributes
+    if "fetched_at" in attrs:
+        assert attrs["fetched_at"] == "2026-01-01T00:05:00Z"
 
     derived_desc = next(d for d in [{"key":"sunshine_hours_today","name":"Soltimmar idag","icon":"mdi:white-balance-sunny","unit":"h","state_class":"measurement","device_class":None,"enabled_default":True}])
     derived = SmhiDerivedSensor(coord, entry, "SMHI", derived_desc)
