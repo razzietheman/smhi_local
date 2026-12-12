@@ -456,9 +456,19 @@ def test_sensor_device_info_and_basic_entities():
     fire = SmhiFireSensor(coord, entry, "SMHI", fire_desc)
     assert fire.native_value == 2
 
-    warn = SmhiWarningSensor(coord, entry, "SMHI", WARNING_SENSOR_TYPES[0])
+    warn_desc = next(d for d in WARNING_SENSOR_TYPES if d["key"] == "warnings_count")
+    coord_warn = dict(coord.warnings_bundle())
+    coord_warn.setdefault("warnings_count", 0)
+    coord_warn.setdefault("warnings_list", [])
+    coord.warnings_bundle = lambda coord_warn=coord_warn: coord_warn
+    warn = SmhiWarningSensor(coord, entry, "SMHI", warn_desc)
     assert warn.native_value == 0
-    assert warn.extra_state_attributes["warnings"] == []
+
+    summary_desc = next(d for d in WARNING_SENSOR_TYPES if d["key"] == "warnings_summary")
+    coord_warn.setdefault("warnings_summary", "Inga varningar")
+    warn_summary = SmhiWarningSensor(coord, entry, "SMHI", summary_desc)
+    assert warn_summary.native_value == "Inga varningar"
+    assert warn_summary.extra_state_attributes["warnings"] == []
 
     field = SmhiFieldSensor(coord, entry, "SMHI", SENSOR_TYPES[0])
     assert field.native_value == 1.2
