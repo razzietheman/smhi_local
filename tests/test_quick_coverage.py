@@ -8,7 +8,6 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import api, api_forecast, cache, config_flow, diagnostics, wrappers
 from custom_components.smhi_local.const import guess_county as county_from_coordinates
-from custom_components.smhi_local.derived_status import empty_fetch_result
 from custom_components.smhi_local.derived_status import (
     _cache_age_minutes,
     _compute_fire,
@@ -17,6 +16,7 @@ from custom_components.smhi_local.derived_status import (
     _int_or_default,
     _status_age_seconds,
     _status_stamp,
+    empty_fetch_result,
     fetch_error_log_decision,
 )
 from custom_components.smhi_local.derived_warnings import _point_in_geometry, _point_in_ring
