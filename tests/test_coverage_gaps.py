@@ -38,11 +38,9 @@ from custom_components.smhi_local.derived_forecast import (
     nearest_entry,
     round_location,
 )
-from custom_components.smhi_local.formatting import (
-    _format_local_time as format_local_time,
-    _relative_when_sv as relative_when_sv,
-    _visibility_text as visibility_text,
-)
+from custom_components.smhi_local.formatting import _format_local_time as format_local_time
+from custom_components.smhi_local.formatting import _relative_when_sv as relative_when_sv
+from custom_components.smhi_local.formatting import _visibility_text as visibility_text
 from custom_components.smhi_local.sensor import (
     SmhiDerivedSensor,
     SmhiFieldSensor,
