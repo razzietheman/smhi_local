@@ -64,7 +64,8 @@ def test_obs_nearest_station_error_and_shape_branches(monkeypatch):
             {"key": "2", "active": False, "latitude": 58.1, "longitude": 13.1, "name": "Archive"},
         ]
     }
-    out2 = asyncio.run(_obs_nearest_station(_Session([_Resp(200, payload2)]), "b", 1, 58.0, 13.0, None))
+    # prefer_live=False avoids extra period-lookups (and extra fake responses)
+    out2 = asyncio.run(_obs_nearest_station(_Session([_Resp(200, payload2)]), "b", 1, 58.0, 13.0, None, prefer_live=False))
     assert out2["key"] == "2"
 
 
@@ -220,7 +221,9 @@ def test_fetch_water_auto_ocean_closer_and_no_station(monkeypatch):
 
     monkeypatch.setattr(api_observations, "_obs_nearest_station", none_station)
     out2 = asyncio.run(async_fetch_water(_Session([]), 58.0, 13.0, "auto", None))
-    assert out2["source"] is None
+    # When nothing is found, async_fetch_water keeps the requested source ("auto").
+    assert out2["source"] == "auto"
+    assert out2["water_station"] is None
 
 
 def test_fetch_water_auto_falls_back_to_hydro_when_only_hydro_exists(monkeypatch):
