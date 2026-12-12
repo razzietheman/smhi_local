@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import api, api_forecast, cache, config_flow, diagnostics, wrappers
-from custom_components.smhi_local.const import county_from_coordinates
+from custom_components.smhi_local.const import guess_county as county_from_coordinates
 from custom_components.smhi_local.derived_status import (
     _cache_age_minutes,
     _compute_fire,
