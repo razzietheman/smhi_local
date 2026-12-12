@@ -229,7 +229,9 @@ def test_weather_properties_and_helpers():
     assert ent.native_visibility == 10000
     assert ent.native_wind_gust_speed == 7.0
     attrs = ent.extra_state_attributes
-    assert attrs["symbol_code"] == 2
+    # extra_state_attributes exposes selected meta/status fields, not the full bundle.
+    assert attrs["data_status"] == "Aktuell"
+    assert attrs["fetched_at"] == "now"
     assert attrs["latitude"] == 58.39
 
     # _f/_i helpers
@@ -343,16 +345,17 @@ def test_compute_current_and_derived_smoke():
     # Nearest point is closest to now and contains cloud altitudes.
     series = [
         {"time": (now - dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 4, "wind_from_direction": 90}},
-        {"time": (now + dt.timedelta(minutes=10)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2000, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
+        {"time": (now - dt.timedelta(minutes=10)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2000, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
         {"time": (now + dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 2, "wind_from_direction": 200}},
     ]
     nearest = nearest_entry(series, now.timestamp())
     assert nearest == series[1]
+    nearest_ts = dt_util.parse_datetime(nearest["time"]).timestamp()
     bundle, base, top = compute_current(
         series,
         nearest,
         hass=object(),
-        now_ts=now.timestamp(),
+        now_ts=nearest_ts,
         last_cloud_base=None,
         last_cloud_top=None,
         is_night_func=lambda dt, hass: False,
@@ -361,6 +364,7 @@ def test_compute_current_and_derived_smoke():
     )
     assert bundle["condition"] in {"cloudy", "rainy", "partlycloudy"}
     assert "cloud_type" in bundle
+    # Altitudes come from the nearest point's own data.
     assert base == 900.0
     assert top == 3000.0
 
@@ -419,9 +423,10 @@ def test_sensor_device_info_and_basic_entities():
         current_bundle=lambda: {"air_temperature": 1.2},
     )
 
-    meta = SmhiMetaSensor(coord, entry, "SMHI", META_SENSOR_TYPES[0])
+    meta_desc = next(d for d in META_SENSOR_TYPES if d["key"] == "reference_time")
+    meta = SmhiMetaSensor(coord, entry, "SMHI", meta_desc)
     assert meta.native_value == "2026-01-01T00:00:00Z"
-    assert "fetched_at" in meta.extra_state_attributes
+    assert meta.extra_state_attributes["fetched_at"] == "2026-01-01T00:05:00Z"
 
     derived_desc = next(d for d in [{"key":"sunshine_hours_today","name":"Soltimmar idag","icon":"mdi:white-balance-sunny","unit":"h","state_class":"measurement","device_class":None,"enabled_default":True}])
     derived = SmhiDerivedSensor(coord, entry, "SMHI", derived_desc)
