@@ -4,12 +4,10 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
-from homeassistant.util import dt as dt_util
-
 from custom_components.smhi_local import api_observations
 from custom_components.smhi_local.api_observations import (
-    _obs_station_period_keys,
     _obs_latest_value,
+    _obs_station_period_keys,
     async_fetch_ice,
     async_fetch_water,
 )
@@ -82,6 +80,7 @@ def test_obs_latest_value_handles_non_dict_and_bad_shapes():
 def test_fetch_water_and_ice_return_empty_when_no_station(monkeypatch):
     async def _none(*a, **k):
         return None
+
     monkeypatch.setattr(api_observations, "_obs_nearest_station", _none)
     out_w = asyncio.run(async_fetch_water(_Session([]), 58.0, 13.0, "ocean", None))
     assert out_w["source"] is None
@@ -124,7 +123,10 @@ def test_coordinator_async_save_cache_noop_and_exception_paths():
     # no last_good -> returns None (line 279 branch via _build_cache_payload None)
     asyncio.run(coord.async_save_cache())
 
-    coord._last_good = {"timeSeries": [{"time": "2026-01-01T00:00:00Z", "data": {}}], "location": {"latitude": 58.39, "longitude": 13.84}}
+    coord._last_good = {
+        "timeSeries": [{"time": "2026-01-01T00:00:00Z", "data": {}}],
+        "location": {"latitude": 58.39, "longitude": 13.84},
+    }
 
     # async_delay_save path
     called = {}
@@ -134,8 +136,10 @@ def test_coordinator_async_save_cache_noop_and_exception_paths():
 
     # fallback async_save path
     saved = {}
+
     async def _save(payload):
         saved["payload"] = payload
+
     coord._store = SimpleNamespace(async_save=_save)
     asyncio.run(coord.async_save_cache())
     assert "payload" in saved
@@ -143,11 +147,12 @@ def test_coordinator_async_save_cache_noop_and_exception_paths():
     # exception path
     async def _boom(payload):
         raise OSError("disk")
+
     coord._store = SimpleNamespace(async_save=_boom)
     asyncio.run(coord.async_save_cache())
 
 
-def test_coordinator_async_load_cache_handles_error_and_restores(monkeypatch):
+def test_coordinator_async_load_cache_handles_error_and_restores():
     coord = _make_coord()
     coord._store = SimpleNamespace(async_load=lambda: (_ for _ in ()).throw(OSError("bad")))
     asyncio.run(coord.async_load_cache())
@@ -156,12 +161,16 @@ def test_coordinator_async_load_cache_handles_error_and_restores(monkeypatch):
         return {
             "saved_at": "2026-01-01T00:00:00Z",
             "location": {"latitude": 58.39, "longitude": 13.84},
-            "last_good": {"timeSeries": [{"time": "2026-01-01T00:00:00Z"}], "location": {"latitude": 58.39, "longitude": 13.84}},
+            "last_good": {
+                "timeSeries": [{"time": "2026-01-01T00:00:00Z"}],
+                "location": {"latitude": 58.39, "longitude": 13.84},
+            },
             "last_cloud_base": 100.0,
             "last_cloud_top": 200.0,
             "water_station_cache": {"a": 1},
             "ice_station_cache": {"b": 2},
         }
+
     coord2 = _make_coord()
     coord2._store = SimpleNamespace(async_load=_load)
     asyncio.run(coord2.async_load_cache())
@@ -177,17 +186,20 @@ def test_coordinator_observation_throttle_returns_previous():
     async def _fetch(*, cached):
         return {"water_level": 99}
 
-    out = asyncio.run(coord._async_fetch_observation(
-        previous=coord._last_good["water"],
-        manual_id=None,
-        cache_lookup=lambda: ("k", None),
-        counter_name="_water_poll_counter",
-        poll_interval=6,
-        fetch=_fetch,
-        apply_cache_result=lambda **k: False,
-    ))
+    out = asyncio.run(
+        coord._async_fetch_observation(
+            previous=coord._last_good["water"],
+            manual_id=None,
+            cache_lookup=lambda: ("k", None),
+            counter_name="_water_poll_counter",
+            poll_interval=6,
+            fetch=_fetch,
+            apply_cache_result=lambda **k: False,
+        )
+    )
     # counter becomes 1, not multiple of 6 and previous exists => previous returned
     assert out == {"water_level": 1}
+
 
 def test_coordinator_init_covers_constructor(monkeypatch):
     """Cover __init__ wiring (lines 168-198)."""
@@ -201,7 +213,11 @@ def test_coordinator_init_covers_constructor(monkeypatch):
         calls["config_entry"] = config_entry
 
     monkeypatch.setattr(coord_mod.DataUpdateCoordinator, "__init__", fake_super_init)
-    monkeypatch.setattr(coord_mod, "Store", lambda hass, version, key: SimpleNamespace(hass=hass, version=version, key=key))
+    monkeypatch.setattr(
+        coord_mod,
+        "Store",
+        lambda hass, version, key: SimpleNamespace(hass=hass, version=version, key=key),
+    )
 
     entry = SimpleNamespace(
         entry_id="eid123",
