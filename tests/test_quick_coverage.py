@@ -247,7 +247,7 @@ def test_api_forecast_error_branches(monkeypatch):
     # fire: non-200 with report_error, then unexpected exception
     errors = []
     session = _Session([_Resp(503, {}, reason="x"), _Resp(503, {}, reason="x"), _Resp(503, {}, reason="x")])
-    out = asyncio.run(api_forecast.async_fetch_fire(session, "u", report_error=lambda l, m: errors.append((l, m))))
+    out = asyncio.run(api_forecast.async_fetch_fire(session, "u", report_error=lambda layer, msg: errors.append((layer, msg))))
     assert out is None and errors
     out = asyncio.run(api_forecast.async_fetch_fire(BadSession(), "u"))
     assert out is None
@@ -255,7 +255,7 @@ def test_api_forecast_error_branches(monkeypatch):
     # warnings: non-200 report_error and unexpected exception
     errors = []
     session = _Session([_Resp(500, {}, reason="nope")])
-    out = asyncio.run(api_forecast.async_fetch_warnings(session, "u", report_error=lambda l, m: errors.append((l, m))))
+    out = asyncio.run(api_forecast.async_fetch_warnings(session, "u", report_error=lambda layer, msg: errors.append((layer, msg))))
     assert out is None and errors
     out = asyncio.run(api_forecast.async_fetch_warnings(BadSession(), "u"))
     assert out is None
@@ -281,7 +281,7 @@ def test_api_collect_layers_exception_and_invalid_layer():
         fetch_strang=lambda: ok({}),
         enable_water=False, water_source="auto", water_station_id=None, water_source_off="off",
         enable_ice=False, ice_station_id=None,
-        report_error=lambda l, m: errors.append((l, m)),
+        report_error=lambda layer, msg: errors.append((layer, msg)),
     ))
     assert ("fire", "RuntimeError: boom") in errors
     assert result["snow_ok"] is True
