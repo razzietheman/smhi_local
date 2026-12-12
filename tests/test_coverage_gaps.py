@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from homeassistant.util import dt as dt_util
 
-from custom_components.smhi_local import __init__ as smhi_init
+import custom_components.smhi_local as smhi_init
 from custom_components.smhi_local import api_observations as obs
 from custom_components.smhi_local.const import (
     DOMAIN,
@@ -120,7 +120,7 @@ class _FakeBusEntry:
         return lambda: None
 
 
-async def test_async_setup_entry_success(monkeypatch):
+def test_async_setup_entry_success(monkeypatch):
     entry = _FakeBusEntry()
     hass = SimpleNamespace(
         config_entries=SimpleNamespace(async_forward_entry_setups=AsyncMockRecorder()),
@@ -143,7 +143,7 @@ async def test_async_setup_entry_success(monkeypatch):
     monkeypatch.setattr(smhi_init, "async_get_clientsession", lambda hass: "session")
     monkeypatch.setattr(smhi_init, "SmhiLocalCoordinator", _Coord)
 
-    ok = await smhi_init.async_setup_entry(hass, entry)
+    ok = asyncio.run(smhi_init.async_setup_entry(hass, entry))
     assert ok is True
     assert isinstance(entry.runtime_data, _Coord)
     assert entry.runtime_data.loaded is True
@@ -152,7 +152,7 @@ async def test_async_setup_entry_success(monkeypatch):
     assert len(entry.update_callbacks) == 1
 
 
-async def test_async_setup_entry_failure_raises_config_entry_not_ready(monkeypatch):
+def test_async_setup_entry_failure_raises_config_entry_not_ready(monkeypatch):
     from homeassistant.exceptions import ConfigEntryNotReady
 
     entry = _FakeBusEntry()
@@ -172,10 +172,10 @@ async def test_async_setup_entry_failure_raises_config_entry_not_ready(monkeypat
     monkeypatch.setattr(smhi_init, "SmhiLocalCoordinator", _Coord)
 
     with pytest.raises(ConfigEntryNotReady):
-        await smhi_init.async_setup_entry(hass, entry)
+        asyncio.run(smhi_init.async_setup_entry(hass, entry))
 
 
-async def test_async_unload_entry_and_update_listener():
+def test_async_unload_entry_and_update_listener():
     entry = _FakeBusEntry()
     hass = SimpleNamespace(
         config_entries=SimpleNamespace(
@@ -183,10 +183,10 @@ async def test_async_unload_entry_and_update_listener():
             async_reload=AsyncMockRecorder(result=None),
         )
     )
-    assert await smhi_init.async_unload_entry(hass, entry) is True
+    assert asyncio.run(smhi_init.async_unload_entry(hass, entry)) is True
     assert hass.config_entries.async_unload_platforms.calls == [(entry, smhi_init.PLATFORMS)]
 
-    await smhi_init._async_update_listener(hass, entry)
+    asyncio.run(smhi_init._async_update_listener(hass, entry))
     assert hass.config_entries.async_reload.calls == [(entry.entry_id,)]
 
 
@@ -201,6 +201,7 @@ def test_weather_properties_and_helpers():
         data_is_stale=False,
         last_update_success=True,
         source_data={"timeSeries": [{"time": _iso(-30), "data": {"air_temperature": 1}}]},
+        status_bundle=lambda: {"data_status": "Aktuell"},
         current_bundle=lambda: {
             "condition": "sunny",
             "air_temperature": 3.2,
@@ -339,13 +340,14 @@ def test_derived_forecast_cloud_and_period_text():
 
 def test_compute_current_and_derived_smoke():
     now = dt_util.utcnow()
+    # Nearest point is closest to now and contains cloud altitudes.
     series = [
-        {"time": (now - dt.timedelta(hours=1)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 4, "wind_from_direction": 90}},
-        {"time": (now + dt.timedelta(hours=1)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2000, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
+        {"time": (now - dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 4, "wind_from_direction": 90}},
+        {"time": (now + dt.timedelta(minutes=10)).isoformat(), "data": {"air_temperature": 2.0, "symbol_code": 18, "precipitation_amount_mean": 0.5, "probability_of_precipitation": 100, "visibility_in_air": 2000, "thunderstorm_probability": 30, "cloud_area_fraction": 8, "wind_from_direction": 180, "cloud_base_altitude": 900, "cloud_top_altitude": 3000}},
         {"time": (now + dt.timedelta(hours=2)).isoformat(), "data": {"air_temperature": 1.0, "symbol_code": 4, "cloud_area_fraction": 2, "wind_from_direction": 200}},
     ]
     nearest = nearest_entry(series, now.timestamp())
-    assert nearest is not None
+    assert nearest == series[1]
     bundle, base, top = compute_current(
         series,
         nearest,
@@ -359,8 +361,8 @@ def test_compute_current_and_derived_smoke():
     )
     assert bundle["condition"] in {"cloudy", "rainy", "partlycloudy"}
     assert "cloud_type" in bundle
-    assert base is not None
-    assert top is not None
+    assert base == 900.0
+    assert top == 3000.0
 
     derived = compute_derived(
         series,
@@ -402,7 +404,8 @@ def test_compute_sunshine_hours_today_cloud_estimate():
 def test_sensor_device_info_and_basic_entities():
     entry = SimpleNamespace(entry_id="eid", data={"latitude": 58.39, "longitude": 13.84, "location_name": "Skövde"})
     info = _device_info(entry, "SMHI")
-    assert info["name"] == "SMHI Skövde"
+    # _device_info uses the provided device_name as-is.
+    assert info["name"] == "SMHI"
     assert (DOMAIN, "eid") in info["identifiers"]
 
     coord = SimpleNamespace(
