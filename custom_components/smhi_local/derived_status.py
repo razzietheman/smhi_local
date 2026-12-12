@@ -21,7 +21,10 @@ def _status_age_seconds(data: dict[str, Any] | None) -> float | None:
     stamp = _status_stamp(data)
     if not stamp:
         return None
-    dt = dt_util.parse_datetime(stamp)
+    try:
+        dt = dt_util.parse_datetime(stamp)
+    except (TypeError, ValueError):
+        return None
     if dt is None:
         return None
     try:

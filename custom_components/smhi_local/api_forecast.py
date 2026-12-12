@@ -50,6 +50,9 @@ async def _get_json_with_retry(
                 await asyncio.sleep(_TRANSIENT_RETRY_DELAYS[attempt])
                 continue
             return 0, "", None, ex
+        except (ValueError, TypeError) as ex:
+            # Bad JSON/content decode; no point retrying.
+            return 0, "", None, ex
     return 0, "", None, last_error
 
 

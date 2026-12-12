@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local import api, api_forecast, cache, config_flow, diagnostics, wrappers
 from custom_components.smhi_local.const import guess_county as county_from_coordinates
+from custom_components.smhi_local.derived_status import empty_fetch_result
 from custom_components.smhi_local.derived_status import (
     _cache_age_minutes,
     _compute_fire,
@@ -267,18 +268,18 @@ def test_api_collect_layers_exception_and_invalid_layer():
     async def ok(v):
         return v
 
-    async def boom():
+    async def boom(_url):
         raise RuntimeError("boom")
 
     result = asyncio.run(api.async_collect_layers(
         lat=1, lon=2, url="u", fire_url="f", warnings_url="w", fetched_at="t",
-        empty_fetch_result=api.empty_fetch_result,
-        fetch_snow1g=lambda: ok({"ok": True}),
+        empty_fetch_result=empty_fetch_result,
+        fetch_snow1g=lambda url: ok({"ok": True}),
         fetch_fire=boom,
-        fetch_warnings=lambda: ok([]),
-        fetch_water=lambda: ok({}),
-        fetch_ice=lambda: ok({}),
-        fetch_strang=lambda: ok({}),
+        fetch_warnings=lambda url: ok([]),
+        fetch_water=lambda *a: ok({}),
+        fetch_ice=lambda *a: ok({}),
+        fetch_strang=lambda lat, lon: ok({}),
         enable_water=False, water_source="auto", water_station_id=None, water_source_off="off",
         enable_ice=False, ice_station_id=None,
         report_error=lambda layer, msg: errors.append((layer, msg)),
