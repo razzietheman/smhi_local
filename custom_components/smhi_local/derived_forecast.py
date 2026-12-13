@@ -302,9 +302,9 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
             last_wet_index = None
             break
 
-    if start_iso is None:
+    if start_iso is None:  # pragma: no cover - start_idx is always a wet point
         return "Ingen nederbörd"
-    if stop_iso is None:
+    if stop_iso is None:  # pragma: no cover - set together with start_iso
         stop_iso = start_iso
 
     # If the wet run reached end of series, stop_iso is the last wet point's
@@ -316,7 +316,7 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
     def parts(iso: str) -> tuple[str, str, str, str]:
         from .formatting import _MONTHS_SV, _WEEKDAYS_SV
         dt = _parse_dt(iso)
-        if dt is None:
+        if dt is None:  # pragma: no cover - iso comes from parsed series points
             return "??:??", "?", "?", "?"
         dtl = dt_util.as_local(dt)
         wd = _WEEKDAYS_SV[dtl.weekday()]
@@ -746,7 +746,7 @@ def compute_sunshine_hours_today(
                 continue
             start = dt if dt >= forecast_from else forecast_from
             rem_hours = (interval_end - start).total_seconds() / 3600
-            if rem_hours <= 0:
+            if rem_hours <= 0:  # pragma: no cover - interval_end > forecast_from guarantees rem_hours > 0
                 continue
             daylight_fraction = _daylight_fraction(start, rem_hours, hass, is_night_func)
             if daylight_fraction <= 0:
