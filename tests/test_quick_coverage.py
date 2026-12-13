@@ -38,6 +38,8 @@ def test_wrappers_fallback_and_compat(monkeypatch):
     monkeypatch.setattr(w, "_derived_is_night", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     dt = dt_util.parse_datetime("2026-01-01T22:00:00+00:00")  # night in both UTC and Stockholm
     assert w.is_night(dt, hass=object(), logger=SimpleNamespace(debug=lambda *a, **k: None)) is True
+    # No logger supplied -> the fallback must still work.
+    assert w.is_night(dt, hass=object()) is True
 
     # TypeError compat path (old signature)
     def old_style(dt, hass):

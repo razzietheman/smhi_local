@@ -59,6 +59,21 @@ def _ha_timezone(request):
 
 
 @pytest.fixture(autouse=True)
+def _fast_api_retries(monkeypatch):
+    """Keep API retries instant so tests do not wait on backoff delays.
+
+    The number of attempts is unchanged; only the sleep durations become 0.
+    """
+    try:
+        from custom_components.smhi_local import api_forecast
+    except Exception:  # pragma: no cover - local runs without HA deps
+        yield
+        return
+    monkeypatch.setattr(api_forecast, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def enable_event_loop_debug():
     """Override HA plugin autouse fixture.
 

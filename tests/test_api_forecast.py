@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 
 from custom_components.smhi_local import api_forecast as api
 
@@ -57,6 +58,18 @@ def test_fetch_strang_network_error_reports(monkeypatch):
     assert errors and errors[0][0] == "strang"
 
 
+def test_fetch_strang_ignores_out_of_range_value_for_today():
+    from homeassistant.util import dt as dt_util
+
+    # A row for the current local hour with an out-of-range value must be
+    # skipped by the 0..60 guard instead of being counted.
+    hour_start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    session = _Session([_Resp(200, [{"date_time": hour_start.isoformat(), "value": 999}])])
+    out = asyncio.run(api.async_fetch_strang_sunshine_today(session, 58.39, 13.84))
+    assert out["strang_sunshine_status"] in ("no_data", "ok")
+    assert out["strang_sunshine_today_hours"] in (None, 0.0)
+
+
 def test_fetch_snow1g_http_error_and_success():
     errors = []
     session = _Session([_Resp(500, {}, reason="boom"), _Resp(200, {
@@ -108,3 +121,45 @@ def test_fetch_warnings_shapes_and_errors(monkeypatch):
     assert ok == [{"id": 1}]
     assert bad_shape is None
     assert http_err is None
+
+
+def test_fetch_snow1g_discards_unparseable_entries_without_report_error():
+    # normalize_entry returning falsy must skip the row; with no report_error
+    # the empty-series path must stay silent.
+    session = _Session([_Resp(200, {"timeSeries": [{"bad": True}]})])
+    out = asyncio.run(
+        api.async_fetch_snow1g(session, "u", normalize_entry=lambda _item: None)
+    )
+    assert out is None
+
+
+def test_fetch_fire_empty_series_and_nearest_entry_wins():
+    from homeassistant.util import dt as dt_util
+
+    # No valid timestamps -> no best entry, so nothing usable is returned.
+    session = _Session([_Resp(200, {"timeSeries": []})])
+    assert asyncio.run(api.async_fetch_fire(session, "u")) is None
+
+    # A farther second entry must not replace the nearest one.
+    base = dt_util.now()
+    session = _Session([_Resp(200, {
+        "timeSeries": [
+            {
+                "validTime": base.isoformat(),
+                "parameters": [{"name": "fwiindex", "values": [2]}],
+            },
+            {
+                "validTime": (base + dt.timedelta(days=2)).isoformat(),
+                "parameters": [{"name": "fwiindex", "values": [9]}],
+            },
+        ]
+    })])
+    out = asyncio.run(api.async_fetch_fire(session, "u"))
+    assert out is not None
+    assert out["data"]["fwiindex"] == 2
+
+
+def test_fetch_warnings_network_error_without_report_error(monkeypatch):
+    monkeypatch.setattr(api, "_TRANSIENT_RETRY_DELAYS", (0, 0))
+    session = _Session([TimeoutError("x"), TimeoutError("x"), TimeoutError("x")])
+    assert asyncio.run(api.async_fetch_warnings(session, "u")) is None

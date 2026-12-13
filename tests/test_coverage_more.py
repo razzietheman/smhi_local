@@ -212,6 +212,34 @@ def test_coordinator_observation_throttle_returns_previous():
     assert out == {"water_level": 1}
 
 
+def test_coordinator_observation_manual_id_skips_throttle():
+    coord = _make_coord()
+    calls = {}
+
+    async def _fetch(*, cached):
+        calls["cached"] = cached
+        return {"ice_thickness": 3}
+
+    def _throttle_should_not_run(**_kwargs):
+        raise AssertionError("throttle must not run for a manual station")
+
+    out = asyncio.run(
+        coord._async_fetch_observation(
+            layer="ice",
+            manual_id="77",
+            previous=None,
+            counter_name="_ice_poll_counter",
+            cache_lookup=lambda: ("k", {"cached": True}),
+            should_use_cached=_throttle_should_not_run,
+            fetch=_fetch,
+            apply_cache_result=lambda **k: False,
+        )
+    )
+    assert out == {"ice_thickness": 3}
+    assert calls["cached"] == {"cached": True}
+    assert coord._ice_poll_counter == 0
+
+
 def test_coordinator_init_covers_constructor(monkeypatch):
     """Cover __init__ wiring (lines 168-198)."""
     from custom_components.smhi_local import coordinator as coord_mod

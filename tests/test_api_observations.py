@@ -219,3 +219,37 @@ def test_async_fetch_water_ocean_wave_fallback_uses_archive():
     assert result["water_level"] == 10.0
     assert result["water_temperature"] == 8.5
     assert result["wave_height"] == 1.2
+
+
+def test_obs_station_periods_skips_non_dict_entries():
+    session = _Session([
+        _Resp(200, {"period": [{"key": "latest-hour"}, "bad", {}, {"key": ""}]}),
+    ])
+    periods = asyncio.run(obs._obs_station_periods(session, "https://hydro", 3, "1"))
+    assert periods == ["latest-hour"]
+
+
+def test_obs_latest_value_handles_non_list_and_malformed_periods():
+    # period not a list -> no keys -> no data request, clean (None, None).
+    session = _Session([_Resp(200, {"period": "bad"})])
+    assert asyncio.run(obs._obs_latest_value(session, "https://hydro", 3, "1")) == (None, None)
+
+    # non-dict rows and dicts without a key are skipped, valid key still used.
+    session = _Session([
+        _Resp(200, {"period": ["bad", {}, {"key": "latest-day"}]}),
+        _Resp(200, {"value": [{"value": "3.5"}]}),
+    ])
+    val, date_ms = asyncio.run(obs._obs_latest_value(session, "https://hydro", 3, "1"))
+    assert val == 3.5
+    assert date_ms is None
+
+
+def test_async_fetch_ice_without_thickness_or_date_leaves_default_status():
+    session = _Session([
+        _Resp(200, {"period": [{"key": "corrected-archive"}]}),
+        _Resp(200, {"value": [{"value": "bad"}]}),
+    ])
+    result = asyncio.run(obs.async_fetch_ice(session, 58.39, 13.84, manual_id="77"))
+    assert result["ice_thickness"] is None
+    assert result["ice_observed_at"] is None
+    assert result["ice_status"] == "Ingen isdata"

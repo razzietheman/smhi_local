@@ -408,6 +408,30 @@ def test_compute_sunshine_hours_today_cloud_estimate():
     assert out2["sunshine_observed_hours"] == 2.0
 
 
+def test_compute_sunshine_hours_today_without_strang_boundary(monkeypatch):
+    fixed = dt.datetime(2026, 6, 20, 12, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed)
+    series = [
+        {"time": fixed.isoformat(), "data": {"symbol_code": 1, "cloud_area_fraction": 0}},
+        {
+            "time": (fixed + dt.timedelta(hours=1)).isoformat(),
+            "data": {"symbol_code": 1, "cloud_area_fraction": 0},
+        },
+    ]
+    # strang_hours is present but no usable boundary -> fall back to "now".
+    out = compute_sunshine_hours_today(
+        series,
+        hass=object(),
+        strang_hours=2.0,
+        strang_last_hour_end=None,
+        is_night_func=lambda dt, hass: False,
+    )
+    assert out["sunshine_source"] == "smhi_strang_plus_forecast"
+    assert out["sunshine_observed_hours"] == 2.0
+    assert out["sunshine_forecast_remaining_hours"] is not None
+
+
 # -----------------
 # sensor.py / coordinator helpers
 # -----------------

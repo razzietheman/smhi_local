@@ -295,7 +295,7 @@ def _precip_period_text(series: list[dict[str, Any]], now_ts: float) -> str:
             stop_iso = iso
             last_wet_index = i
             continue
-        if raining and not wet:
+        if raining and not wet:  # pragma: no branch - raining is always set before any dry point
             # End at start of first dry point (= end of previous wet interval).
             stop_iso = iso
             raining = False

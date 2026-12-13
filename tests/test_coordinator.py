@@ -675,3 +675,46 @@ def test_transient_http_errors_without_cache_warn_clearly(caplog):
     warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING and "SMHI " in r.message]
     assert any("SMHI snow1g" in m and "tillfälligt fel" in m and "ingen cache att använda" in m for m in warnings)
     assert any("SMHI fire" in m and "tillfälligt fel" in m and "ingen cache att använda" in m for m in warnings)
+
+
+def test_cached_bundle_reuses_stores_and_skips_non_dict_results():
+    coord = make_coordinator()
+
+    # Cached bundle wins over recomputation.
+    coord.data = {"_bundles": {"current": {"value": 1}}}
+    assert coord._cached_bundle("current", lambda _data: {"value": 2}) == {"value": 1}
+
+    # Missing entry in an existing bundles dict -> compute and store in place.
+    coord.data = {"_bundles": {"other": {"value": 0}}}
+    out = coord._cached_bundle("current", lambda _data: {"value": 2})
+    assert out == {"value": 2}
+    assert coord.data["_bundles"]["current"] == {"value": 2}
+    assert coord.data["_bundles"]["other"] == {"value": 0}
+
+    # Non-dict result is returned but never cached.
+    coord.data = {"timeSeries": []}
+    assert coord._cached_bundle("broken", lambda _data: None) is None
+    assert "_bundles" not in coord.data
+
+
+def test_strang_sunshine_without_args_uses_coordinator_location():
+    class _Resp:
+        status = 404
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def json(self):
+            return []
+
+    class _Sess:
+        def get(self, *args, **kwargs):
+            return _Resp()
+
+    coord = make_coordinator(_Sess())
+    result = asyncio.run(coord._async_fetch_strang_sunshine_today())
+    assert result["strang_sunshine_status"] == "not_available"
+    assert result["strang_sunshine_today_hours"] is None

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.smhi_local.derived_forecast import (
@@ -28,6 +29,14 @@ from custom_components.smhi_local.formatting import _relative_when_sv as relativ
 from custom_components.smhi_local.formatting import _visibility_text as visibility_text
 
 
+@pytest.fixture(autouse=True)
+def _frozen_now(monkeypatch):
+    """Freeze "now" so date/day boundaries cannot make these tests flaky."""
+    fixed = dt.datetime(2026, 6, 20, 12, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(dt_util, "utcnow", lambda: fixed)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed)
+
+
 def _iso(offset_minutes: float = 0) -> str:
     return (dt_util.utcnow() + dt.timedelta(minutes=offset_minutes)).isoformat()
 
@@ -35,6 +44,10 @@ def _iso(offset_minutes: float = 0) -> str:
 def _point(offset_minutes: float, **data) -> dict:
     ts = dt_util.utcnow() + dt.timedelta(minutes=offset_minutes)
     return {"time": ts.isoformat(), "data": data}
+
+
+def _local_hhmm(value: dt.datetime) -> str:
+    return dt_util.as_local(value).strftime("%H:%M")
 
 
 # --- parsing helpers ------------------------------------------------------
@@ -107,7 +120,7 @@ def test_precip_type_label_parse_fallbacks():
 
     # Unparseable temperature is treated as 0.0 (below the rain override)
     label = _precip_type_label({"precipitation_category": 1, "air_temperature": "bad"})
-    assert isinstance(label, str) and label
+    assert label == "Snö"
 
     # Snow category with warm temperature is reported as rain
     assert _precip_type_label({"precipitation_category": 1, "air_temperature": 5.0}) == "Regn"
@@ -188,18 +201,24 @@ def test_precip_period_text_skips_ancient_dry_points_and_extends_wet_run():
         },
     ]
     text = _precip_period_text(series, now.timestamp())
-    assert text != "Ingen nederbörd"
+    assert _local_hhmm(now + dt.timedelta(minutes=10)) in text
+    assert _local_hhmm(now - dt.timedelta(minutes=90)) in text
 
 
 def test_precip_period_text_single_wet_point_uses_default_step():
     now = dt_util.utcnow()
+    wet = now + dt.timedelta(minutes=10)
     series = [
         {
-            "time": (now + dt.timedelta(minutes=10)).isoformat(),
+            "time": wet.isoformat(),
             "data": {"precipitation_amount_mean": 0.5, "probability_of_precipitation": 90},
         }
     ]
-    assert _precip_period_text(series, now.timestamp()) != "Ingen nederbörd"
+    text = _precip_period_text(series, now.timestamp())
+    # A lone wet point has no neighbour to measure against, so the event is
+    # reported as one default hour long.
+    assert _local_hhmm(wet) in text
+    assert _local_hhmm(wet + dt.timedelta(hours=1)) in text
 
 
 def test_precip_period_text_uses_next_step_when_trailing_dry_point_is_skipped():
@@ -223,7 +242,34 @@ def test_precip_period_text_uses_next_step_when_trailing_dry_point_is_skipped():
         entry(-4500, wet=False),
     ]
     text = _precip_period_text(series, now.timestamp())
-    assert text != "Ingen nederbörd"
+    assert _local_hhmm(now + dt.timedelta(seconds=600)) in text
+    # The wet run is extended by the 500 s gap to the skipped dry point.
+    assert _local_hhmm(now + dt.timedelta(seconds=-4500)) in text
+
+
+def test_precip_period_text_defaults_to_one_hour_when_neighbour_gaps_are_invalid():
+    now = dt_util.utcnow()
+
+    def entry(seconds: float, *, wet: bool) -> dict:
+        data = (
+            {"precipitation_amount_mean": 0.5, "probability_of_precipitation": 90}
+            if wet
+            else {"precipitation_amount_mean": 0.0}
+        )
+        return {"time": (now + dt.timedelta(seconds=seconds)).isoformat(), "data": data}
+
+    # The skipped trailing dry point is both before the last wet point (negative
+    # next gap) and more than six hours from it, so neither neighbour yields a
+    # usable step and the one-hour default must be used.
+    series = [
+        entry(600, wet=True),
+        entry(-5000, wet=True),
+        entry(-6000, wet=False),
+    ]
+    text = _precip_period_text(series, now.timestamp())
+    assert _local_hhmm(now + dt.timedelta(seconds=600)) in text
+    # -5000 s + 3600 s default = -1400 s
+    assert _local_hhmm(now + dt.timedelta(seconds=-1400)) in text
 
 
 # --- sunshine factor ------------------------------------------------------
@@ -317,6 +363,8 @@ def test_cloud_altitude_from_series_skips_invalid_entries():
         {"data": {"cloud_base_altitude": 1000}},  # missing time
         {"time": "bad", "data": {"cloud_base_altitude": 1000}},
         {"time": now.isoformat(), "data": {"cloud_base_altitude": 1200}},
+        # valid but farther from now -> must not replace the nearest value
+        {"time": (now + dt.timedelta(minutes=5)).isoformat(), "data": {"cloud_base_altitude": 900}},
     ]
     assert (
         _cloud_altitude_from_series(series, "cloud_base_altitude", now.timestamp()) == 1200.0
@@ -364,6 +412,53 @@ def test_compute_derived_high_thunder_risk():
     assert "Hög åskrisk" in out["thunder_risk_text"]
 
 
+def test_compute_derived_precip_single_point_uses_default_interval():
+    now_ts = dt_util.utcnow().timestamp()
+    out = _derived(
+        [_point(60, precipitation_amount_mean=1.0, probability_of_precipitation=90)],
+        now_ts,
+    )
+    # No neighbour to measure against -> one default hour.
+    assert out["precip_next_12h"] == 1.0
+
+
+def test_compute_derived_precip_interval_guards_fall_back_to_one_hour():
+    now_ts = dt_util.utcnow().timestamp()
+    # Points 10 h apart: next-gap guard fails for the first point and
+    # previous-gap guard fails for the last, so both use the 1 h default.
+    series = [
+        _point(60, precipitation_amount_mean=1.0, probability_of_precipitation=90),
+        _point(660, precipitation_amount_mean=1.0, probability_of_precipitation=90),
+    ]
+    out = _derived(series, now_ts)
+    assert out["precip_next_12h"] == 2.0
+
+
+def test_compute_derived_multiple_thunder_symbols_keep_first_time():
+    now_ts = dt_util.utcnow().timestamp()
+    series = [
+        _point(30, symbol_code=11),
+        _point(60, symbol_code=21),
+    ]
+    out = _derived(series, now_ts)
+    assert out["thunder_risk_12h"] == 0
+    assert out["thunder_risk_text"] != "Ingen åskrisk"
+
+
+def test_compute_derived_old_wet_point_is_not_treated_as_ongoing():
+    now_ts = dt_util.utcnow().timestamp()
+    out = _derived(
+        [
+            _point(-120, precipitation_amount_mean=0.5, probability_of_precipitation=90),
+            _point(60, air_temperature=1.0),
+        ],
+        now_ts,
+    )
+    # Two hours before now is outside the ongoing-event window.
+    assert out["next_precip_type"] == "Ingen nederbörd väntas"
+    assert "next_precip_time_iso" not in out
+
+
 # --- is_night / nearest_entry --------------------------------------------
 
 
@@ -376,8 +471,11 @@ def test_is_night_without_datetime_uses_hour_fallback(monkeypatch):
     assert is_night(None, object()) is True
 
 
-def test_is_night_bad_coordinates_fall_back_without_crashing():
-    assert isinstance(is_night(dt_util.utcnow(), object(), latitude="bad", longitude=13.0), bool)
+def test_is_night_bad_coordinates_fall_back_without_crashing(monkeypatch):
+    fixed = dt.datetime(2026, 1, 1, 12, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: fixed)
+    # 12:00 UTC is 13:00 in Stockholm, so the hour fallback reports daytime.
+    assert is_night(fixed, object(), latitude="bad", longitude=13.0) is False
 
 
 def test_nearest_entry_skips_invalid_entries():

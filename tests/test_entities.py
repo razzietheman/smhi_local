@@ -227,6 +227,31 @@ def test_daily_forecast_uses_midday_representative_and_sums_precip():
     assert d["native_wind_gust_speed"] == 9.0
 
 
+def test_daily_forecast_keeps_highest_wind_and_gust():
+    from custom_components.smhi_local.weather import SmhiWeatherEntity
+
+    local_day = (dt_util.as_local(dt_util.now()) + dt.timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    t0 = local_day.replace(hour=8).astimezone(UTC)
+    t1 = local_day.replace(hour=12).astimezone(UTC)
+    t2 = local_day.replace(hour=18).astimezone(UTC)
+    series = [
+        _mk_daily_point(t0, 5.0, 2, 0.0, 10, 8.0, 12.0, 0),
+        # Later points are calmer; the daily max must not be lowered.
+        _mk_daily_point(t1, 6.0, 2, 0.0, 10, 3.0, 5.0, 90),
+        _mk_daily_point(t2, 4.0, 2, 0.0, 10, 2.0, 4.0, 180),
+    ]
+
+    entity = object.__new__(SmhiWeatherEntity)
+    entity.coordinator = Coord(series)
+    entity.hass = object()
+    daily = asyncio.run(entity.async_forecast_daily())
+    assert len(daily) == 1
+    assert daily[0]["native_wind_speed"] == 8.0
+    assert daily[0]["native_wind_gust_speed"] == 12.0
+
+
 @pytest.mark.parametrize("zone", ["Europe/Stockholm", "UTC", "America/Los_Angeles"])
 def test_daily_forecast_uses_midday_representative_timezone_safe(zone):
     from custom_components.smhi_local.weather import SmhiWeatherEntity

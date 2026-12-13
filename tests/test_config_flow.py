@@ -240,3 +240,9 @@ def test_reconfigure_flow_aborts_on_duplicate_coordinates():
     result = asyncio.run(flow.async_step_reconfigure({"name": "X", "latitude": 1.0, "longitude": 2.0}))
     assert result["type"] == "abort"
     assert result["reason"] == "already_configured"
+
+
+def test_options_flow_without_hass_or_entry_returns_empty_defaults():
+    flow = object.__new__(SmhiLocalOptionsFlow)
+    # No config_entry/_config_entry and no hass -> nothing to look up.
+    assert flow._current_options() == {}

@@ -252,6 +252,14 @@ def test_resolve_water_fetch_plan_uses_cached_resolution():
     assert manual["station_key"] == "77"
     assert manual["fetch_source"] == "auto"
 
+
+def test_resolve_water_fetch_plan_non_auto_without_station_id():
+    plan = cache.resolve_water_fetch_plan(source="hydro", manual_id=None, cached={})
+    assert plan["fetch_source"] == "hydro"
+    assert plan["station_key"] is None
+    assert plan["station_name"] is None
+    assert plan["station_distance"] is None
+
 def test_station_cache_helpers_available_from_cache_domain():
     # Domain ownership: station-cache branch helpers live in cache.py.
     station_cache: dict = {}

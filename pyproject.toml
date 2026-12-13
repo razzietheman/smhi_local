@@ -5,6 +5,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.coverage.run]
+branch = true
 source = ["custom_components/smhi_local"]
 omit = [
     "tests/*",
