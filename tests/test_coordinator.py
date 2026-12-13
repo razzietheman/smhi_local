@@ -22,7 +22,9 @@ UTC = dt.UTC
 
 
 def iso(offset_minutes: float = 0) -> str:
-    return (dt_util.now() + dt.timedelta(minutes=offset_minutes)).isoformat()
+    # Build from UTC so adding minutes is absolute and cannot land in a
+    # nonexistent local wall-clock time around a DST transition.
+    return (dt_util.utcnow() + dt.timedelta(minutes=offset_minutes)).isoformat()
 
 
 class FakeEntry:

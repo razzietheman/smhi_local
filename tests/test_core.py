@@ -17,7 +17,9 @@ UTC = dt.UTC
 
 
 def iso(offset_minutes: float) -> str:
-    return (dt_util.now() + dt.timedelta(minutes=offset_minutes)).isoformat()
+    # Build from UTC so adding minutes is absolute and cannot land in a
+    # nonexistent local wall-clock time around a DST transition.
+    return (dt_util.utcnow() + dt.timedelta(minutes=offset_minutes)).isoformat()
 
 
 def test_normalize_snow1g_entry():
