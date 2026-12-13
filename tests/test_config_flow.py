@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 from custom_components.smhi_local.config_flow import (
     SmhiLocalConfigFlow,
@@ -246,3 +247,12 @@ def test_options_flow_without_hass_or_entry_returns_empty_defaults():
     flow = object.__new__(SmhiLocalOptionsFlow)
     # No config_entry/_config_entry and no hass -> nothing to look up.
     assert flow._current_options() == {}
+
+
+def test_current_options_reads_a_present_config_entry():
+    # Exercise the "entry is already available" path directly so it is covered
+    # regardless of how each Home Assistant version exposes OptionsFlow.
+    entry = Entry({CONF_UPDATE_INTERVAL: 123})
+    fake_self = SimpleNamespace(config_entry=entry)
+    options = SmhiLocalOptionsFlow._current_options(fake_self)
+    assert options[CONF_UPDATE_INTERVAL] == 123
