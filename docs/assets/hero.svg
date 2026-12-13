@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">SMHI Local</title>
+  <desc id="desc">SMHI Local – local weather intelligence for Home Assistant, built on SMHI Open Data.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#081b33"/>
+      <stop offset="0.55" stop-color="#0f4c81"/>
+      <stop offset="1" stop-color="#1f86c9"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#ffb703"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d7ecff"/>
+    </linearGradient>
+    <linearGradient id="rain" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8ed4ff"/>
+      <stop offset="1" stop-color="#3aa0e8"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#04101f" flood-opacity="0.35"/>
+    </filter>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="18" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="320" rx="28" fill="url(#bg)"/>
+
+  <!-- subtle data grid -->
+  <g stroke="#ffffff" stroke-opacity="0.07" stroke-width="1">
+    <path d="M40 260 H1160"/>
+    <path d="M40 220 H1160"/>
+    <path d="M40 180 H1160"/>
+    <path d="M40 140 H1160"/>
+    <path d="M40 100 H1160"/>
+    <path d="M40 60 H1160"/>
+    <path d="M1040 40 V280"/>
+    <path d="M1080 40 V280"/>
+    <path d="M1120 40 V280"/>
+  </g>
+
+  <!-- decorative rings -->
+  <g fill="none" stroke="#8ed4ff" stroke-opacity="0.16">
+    <circle cx="1080" cy="78" r="54"/>
+    <circle cx="1080" cy="78" r="82"/>
+    <circle cx="1080" cy="78" r="110"/>
+  </g>
+
+  <!-- sun -->
+  <g filter="url(#glow)">
+    <circle cx="206" cy="122" r="46" fill="url(#sun)"/>
+  </g>
+  <g stroke="#ffd166" stroke-width="7" stroke-linecap="round" stroke-opacity="0.95">
+    <path d="M206 52 V36"/>
+    <path d="M206 208 V192"/>
+    <path d="M136 122 H120"/>
+    <path d="M292 122 H276"/>
+    <path d="M156 72 L145 61"/>
+    <path d="M267 61 L256 72"/>
+    <path d="M156 172 L145 183"/>
+    <path d="M267 183 L256 172"/>
+  </g>
+
+  <!-- cloud -->
+  <g filter="url(#soft)">
+    <path fill="url(#cloud)" d="M126 190c-16 0-29-12-29-27s13-27 29-27c4 0 8 1 12 2 8-19 27-32 49-32 29 0 52 21 52 48 0 2 0 4-1 6 3-1 7-1 10-1 16 0 29 12 29 27s-13 27-29 27H126z"/>
+  </g>
+
+  <!-- rain -->
+  <g stroke="url(#rain)" stroke-width="7" stroke-linecap="round">
+    <path d="M146 214 L136 240"/>
+    <path d="M180 214 L170 246"/>
+    <path d="M214 214 L204 240"/>
+  </g>
+
+  <!-- text -->
+  <text x="356" y="128" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="58" font-weight="800" fill="#ffffff" letter-spacing="-1">SMHI Local</text>
+  <text x="359" y="170" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="500" fill="#cfe8ff">Local weather intelligence for Home Assistant</text>
+  <text x="359" y="200" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#8ed4ff" letter-spacing="2">SMHI OPEN DATA · POINT FORECAST · DERIVED INSIGHTS</text>
+
+  <!-- capability chips -->
+  <g font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#eaf6ff">
+    <g>
+      <rect x="356" y="232" width="98" height="34" rx="17" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.22"/>
+      <text x="405" y="254" text-anchor="middle">Forecast</text>
+    </g>
+    <g>
+      <rect x="464" y="232" width="96" height="34" rx="17" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.22"/>
+      <text x="512" y="254" text-anchor="middle">Sunshine</text>
+    </g>
+    <g>
+      <rect x="570" y="232" width="94" height="34" rx="17" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.22"/>
+      <text x="617" y="254" text-anchor="middle">Fire risk</text>
+    </g>
+    <g>
+      <rect x="674" y="232" width="102" height="34" rx="17" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.22"/>
+      <text x="725" y="254" text-anchor="middle">Warnings</text>
+    </g>
+    <g>
+      <rect x="786" y="232" width="124" height="34" rx="17" fill="#ffffff" fill-opacity="0.10" stroke="#ffffff" stroke-opacity="0.22"/>
+      <text x="848" y="254" text-anchor="middle">Water &amp; Ice</text>
+    </g>
+  </g>
+
+  <!-- small trend line -->
+  <g opacity="0.55" fill="none" stroke="#8ed4ff" stroke-width="3" stroke-linecap="round">
+    <path d="M980 250 L1010 226 L1040 236 L1070 200 L1100 212 L1130 182"/>
+  </g>
+  <g fill="#8ed4ff" opacity="0.8">
+    <circle cx="1010" cy="226" r="4"/>
+    <circle cx="1040" cy="236" r="4"/>
+    <circle cx="1070" cy="200" r="4"/>
+    <circle cx="1100" cy="212" r="4"/>
+    <circle cx="1130" cy="182" r="4"/>
+  </g>
+</svg>
