@@ -850,13 +850,19 @@ def compute_sunshine_hours_today(
         if last_end_dt is not None:
             forecast_from = dt_util.as_utc(last_end_dt)
 
-        if tracked_hours is not None and last_end_dt is not None:
-            # Fill only the gap between STRÅNG's last hour and now from history.
+        future_from_now = _forecast_remainder_hours(points, today, now, hass, is_night_func)
+        tracked_extra = 0.0
+        if tracked_hours is not None and last_end_dt is not None and now > forecast_from:
+            # STRÅNG owns completed hours; our tracking only fills the lag.
             gap_hours = max(0.0, (now - forecast_from).total_seconds() / 3600)
-            tracked_hours = min(tracked_hours, gap_hours)
+            tracked_extra = min(max(0.0, float(tracked_hours)), gap_hours)
+            future_cloud = future_from_now
+        else:
+            # No history to bridge a lag: fall back to forecast estimate from the
+            # last STRÅNG hour (legacy behavior), so the lag gap is not lost.
+            future_cloud = _forecast_remainder_hours(points, today, forecast_from, hass, is_night_func)
 
-        future_cloud = _forecast_remainder_hours(points, today, now, hass, is_night_func)
-        total = float(strang_hours) + max(0.0, float(tracked_hours or 0.0)) + future_cloud
+        total = float(strang_hours) + tracked_extra + future_cloud
         return {
             "sunshine_hours_today": round(max(0.0, total), 1),
             "sunshine_daylight_hours_today": daylight_hours_r,
@@ -864,7 +870,7 @@ def compute_sunshine_hours_today(
             "sunshine_observed_hours": round(float(strang_hours), 2),
             "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
             "sunshine_strang_last_hour": strang_last_hour_end,
-            "sunshine_tracked_hours": round(max(0.0, float(tracked_hours or 0.0)), 2),
+            "sunshine_tracked_hours": round(max(0.0, tracked_extra), 2),
             "sunshine_tracking_started": tracking_started,
         }
 

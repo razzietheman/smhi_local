@@ -262,6 +262,10 @@ class SmhiDerivedSensor(_SmhiDescSensor):
             if b.get("sunshine_tracked_hours") is not None:
                 attrs["tracked_hours"] = b.get("sunshine_tracked_hours")
             tracking = b.get("sunshine_tracking_started")
+            if tracking is None:
+                hist = (getattr(self.coordinator, "data", None) or {}).get("sunshine_history")
+                if isinstance(hist, dict):
+                    tracking = hist.get("started") or hist.get("last")
             if tracking is not None:
                 attrs["tracking_started"] = tracking
             return attrs
