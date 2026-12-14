@@ -711,12 +711,13 @@ def update_sunshine_history(
     now = now or dt_util.now()
     today = now.date().isoformat()
     if isinstance(history, dict) and history.get("date") == today:
+        raw_hours = history.get("hours")
         hist = {
             "date": today,
             "started": history.get("started"),
             "last_ts": history.get("last_ts"),
             "last": history.get("last"),
-            "hours": dict(history.get("hours") or {}),
+            "hours": dict(raw_hours) if isinstance(raw_hours, dict) else {},
         }
     else:
         hist = {"date": today, "started": now.isoformat(), "last_ts": None, "last": None, "hours": {}}
@@ -727,7 +728,10 @@ def update_sunshine_history(
     hist["last"] = now.isoformat()
     if not fresh or last_ts is None:
         return hist
-    gap = now_ts - float(last_ts)
+    try:
+        gap = now_ts - float(last_ts)
+    except (TypeError, ValueError):
+        return hist
     if gap <= 0 or gap > max_gap_s:
         return hist
 
