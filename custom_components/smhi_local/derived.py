@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from .cache import build_cache_payload, guard_restored_cache_state, restore_cache_state  # noqa: F401
 from .derived_forecast import (  # noqa: F401
+    SUNSHINE_TRACK_MAX_GAP_S,
     _as_float,
     _cloud_altitude_from_series,
     _cloud_type,
@@ -24,7 +25,6 @@ from .derived_forecast import (  # noqa: F401
     is_night,
     nearest_entry,
     round_location,
-    SUNSHINE_TRACK_MAX_GAP_S,
     update_sunshine_history,
 )
 from .derived_status import (  # noqa: F401
