@@ -109,6 +109,61 @@ def test_update_ignores_same_timestamp_and_empty_series():
     assert empty["hours"] == {}
 
 
+def test_update_handles_malformed_history_values():
+    series = _series(_day(10), 6, sunny=True)
+    bad = {"date": "2026-12-13", "started": "2026-12-13T10:00:00+01:00", "last_ts": "bad", "hours": "bad"}
+    hist = update_sunshine_history(bad, series=series, hass=None, is_night_func=_day_only, now=_day(10, 10))
+    assert hist["date"] == "2026-12-13"
+    assert hist["hours"] == {}
+
+
+def test_history_flat_numeric_legacy_format_is_supported():
+    # legacy flat-total history (numeric) should still contribute.
+    legacy = {"date": "2026-12-13", "started": "2026-12-13T00:00:00+01:00", "hours": 1.25}
+    with freeze_time("2026-12-13 12:30:00+01:00"):
+        result = compute_sunshine_hours_today(
+            _series(_day(12), 3, sunny=True),
+            None,
+            is_night_func=_day_only,
+            history=legacy,
+        )
+    assert result["sunshine_source"] == "smhi_cloud_tracked"
+    assert result["sunshine_tracked_hours"] == 1.25
+    assert result["sunshine_hours_today"] == 4.25
+
+
+@freeze_time("2026-12-13 12:30:00+01:00")
+def test_history_ignores_malformed_bucket_entries():
+    # Bad per-hour values are ignored; valid ones still count.
+    history = {
+        "date": "2026-12-13",
+        "started": "2026-12-13T00:00:00+01:00",
+        "hours": {"10": 0.5, "bad": "x", "11": "nope"},
+    }
+    result = compute_sunshine_hours_today(
+        _series(_day(12), 3, sunny=True),
+        None,
+        is_night_func=_day_only,
+        history=history,
+    )
+    assert result["sunshine_tracked_hours"] == 0.5
+    assert result["sunshine_hours_today"] == 3.5
+
+
+@freeze_time("2026-12-13 12:30:00+01:00")
+def test_cloud_estimate_uses_symbol_fallback_for_cloudy_symbol_without_fractions():
+    # No cloud fraction fields: symbol 4 falls back to factor 0.1.
+    series = [
+        {
+            "time": _day(12).astimezone(dt.UTC).isoformat(),
+            "data": {"symbol_code": 4},
+        }
+    ]
+    result = compute_sunshine_hours_today(series, None, is_night_func=_day_only, history=None)
+    assert result["sunshine_source"] == "smhi_cloud_estimate"
+    assert result["sunshine_hours_today"] == 0.1
+
+
 def test_update_starts_over_on_a_new_day():
     series = _series(_day(10), 6, sunny=True)
     hist = update_sunshine_history(None, series=series, hass=None, is_night_func=_day_only, now=_day(10, 0))

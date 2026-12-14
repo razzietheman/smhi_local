@@ -189,6 +189,7 @@ def test_derived_sensor_extra_state_attributes_for_sunshine_hours_today():
     sensor = object.__new__(SmhiDerivedSensor)
     sensor._key = "sunshine_hours_today"
 
+    # Fallback: tracking_started comes from coordinator.data sunshine_history.
     sensor.coordinator = SimpleNamespace(
         derived_bundle=lambda: {
             "sunshine_daylight_hours_today": 12.3,
@@ -210,6 +211,22 @@ def test_derived_sensor_extra_state_attributes_for_sunshine_hours_today():
     assert attrs["tracked_hours"] == 0.3
     assert attrs["tracking_started"] == "2026-12-12T10:30:00+00:00"
     assert "method" in attrs
+
+    # Direct value from bundle takes precedence (no fallback needed).
+    sensor.coordinator = SimpleNamespace(
+        derived_bundle=lambda: {
+            "sunshine_daylight_hours_today": 9.0,
+            "sunshine_source": "smhi_cloud_tracked",
+            "sunshine_observed_hours": None,
+            "sunshine_forecast_remaining_hours": 1.0,
+            "sunshine_strang_last_hour": None,
+            "sunshine_tracked_hours": 2.0,
+            "sunshine_tracking_started": "2026-12-12T08:00:00+00:00",
+        },
+        data={"sunshine_history": {"date": "2026-12-12", "hours": 2.0, "last": "2026-12-12T10:30:00+00:00"}},
+    )
+    attrs_direct = sensor.extra_state_attributes
+    assert attrs_direct["tracking_started"] == "2026-12-12T08:00:00+00:00"
 
     # Optional fields omitted when missing
     sensor.coordinator = SimpleNamespace(
