@@ -535,21 +535,17 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # fetch and never across a long gap (restart/outage) or a clock jump.
         # A gap slightly larger than the poll interval is normal (jitter/slow
         # network), so allow 3× the configured interval before giving up.
-        interval_s = (self.update_interval or timedelta(seconds=DEFAULT_UPDATE_INTERVAL)).total_seconds()
-        max_gap_s = max(float(SUNSHINE_TRACK_MAX_GAP_S), interval_s * 3)
+        interval_td = getattr(self, "update_interval", None)
+        interval = interval_td.total_seconds() if interval_td else 0
         final["sunshine_history"] = update_sunshine_history(
             (self._last_good or {}).get("sunshine_history"),
-            (final.get("timeSeries") or []),
-            now=dt_util.utcnow(),
+            series=final.get("timeSeries") or [],
             hass=self.hass,
             is_night_func=lambda dt, h=self.hass: _is_night_compat(
                 dt, h, latitude=self.latitude, longitude=self.longitude
             ),
-            max_gap_s=max_gap_s,
-        ) if final.get("last_success_at") == final.get("fetched_at") else (
-            (self._last_good or {}).get("sunshine_history")
-            if isinstance((self._last_good or {}).get("sunshine_history"), dict)
-            else None
+            fresh=final.get("last_success_at") == final.get("fetched_at"),
+            max_gap_s=max(SUNSHINE_TRACK_MAX_GAP_S, 3 * interval),
         )
         self._last_good = self._finalize(final)
         await self.async_save_cache()
