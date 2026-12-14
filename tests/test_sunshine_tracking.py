@@ -196,9 +196,10 @@ def test_strang_without_known_last_hour_does_not_double_count_tracking():
 
 @freeze_time("2026-12-13 12:30:00+01:00")
 def test_strang_lag_gap_uses_forecast_when_history_missing():
-    # STRÅNG ended at 10:00 local, now is 12:30 local and no tracking history exists.
-    # Legacy fallback should still fill the gap from forecast (11:00-12:30 daylight = 1.5h).
-    series = _series(_day(10), 5, sunny=True)  # 10:00..14:00
+    # STRÅNG ended at 11:00 local, now is 12:30 local and no tracking history exists.
+    # Legacy fallback fills the gap from the last STRÅNG hour using forecast:
+    # 11:00-12:00 + 12:00-13:00 + 13:00-14:00 + 14:00-15:00 = 4.0h.
+    series = _series(_day(10), 5, sunny=True)  # 10:00..14:00 (last slot 14:00-15:00)
     last_end = _day(11).astimezone(dt.UTC).isoformat()  # 11:00 local == 10:00 UTC
     result = compute_sunshine_hours_today(
         series,
@@ -210,8 +211,8 @@ def test_strang_lag_gap_uses_forecast_when_history_missing():
     )
     assert result["sunshine_observed_hours"] == 2.0
     assert result["sunshine_tracked_hours"] == 0.0
-    assert result["sunshine_forecast_remaining_hours"] == 1.5
-    assert result["sunshine_hours_today"] == 3.5
+    assert result["sunshine_forecast_remaining_hours"] == 4.0
+    assert result["sunshine_hours_today"] == 6.0
 
 
 @freeze_time("2026-12-13 12:30:00+01:00")
