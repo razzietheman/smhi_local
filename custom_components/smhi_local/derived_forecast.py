@@ -680,6 +680,99 @@ def is_night(
     hour = dt_util.as_local(dt).hour
     return hour < 6 or hour >= 21
 
+# Max gap between samples before we stop crediting sunshine. A restart or a
+# long outage leaves an unknown hole, so we do not invent sunshine for it.
+SUNSHINE_TRACK_MAX_GAP_S = 1800  # never credit more than 30 min per update
+
+
+def update_sunshine_history(
+    history: dict[str, Any] | None,
+    *,
+    series: list[dict[str, Any]],
+    hass: Any,
+    is_night_func,
+    fresh: bool = True,
+    max_gap_s: float = SUNSHINE_TRACK_MAX_GAP_S,
+    now: Any = None,
+) -> dict[str, Any]:
+    """Accumulate today's estimated sunshine, one coordinator update at a time.
+
+    SMHI's forecast series only contains the current hour and onwards, so the
+    hours that have already passed are lost unless we remember them. Each call
+    credits the time since the previous call, using the cloud estimate of the
+    forecast point nearest to now (the best "nowcast" we have), and stores it
+    per local hour. The result lives in the persisted cache, so a restart does
+    not lose the morning.
+
+    ``fresh`` must be False when the series is stale (the forecast fetch
+    failed); nothing is credited then. Gaps longer than ``max_gap_s`` (HA was
+    down) are not credited either, so we never invent sunshine for unknown time.
+    """
+    now = now or dt_util.now()
+    today = now.date().isoformat()
+    if isinstance(history, dict) and history.get("date") == today:
+        hist = {
+            "date": today,
+            "started": history.get("started"),
+            "last_ts": history.get("last_ts"),
+            "last": history.get("last"),
+            "hours": dict(history.get("hours") or {}),
+        }
+    else:
+        hist = {"date": today, "started": now.isoformat(), "last_ts": None, "last": None, "hours": {}}
+
+    now_ts = now.timestamp()
+    last_ts = hist["last_ts"]
+    hist["last_ts"] = now_ts
+    hist["last"] = now.isoformat()
+    if not fresh or last_ts is None:
+        return hist
+    gap = now_ts - float(last_ts)
+    if gap <= 0 or gap > max_gap_s:
+        return hist
+
+    points = _iter_series_points(series)
+    if not points:
+        return hist
+    _, data = min(points, key=lambda p: abs(p[0].timestamp() - now_ts))
+    start = dt_util.utc_from_timestamp(float(last_ts))
+    hours = gap / 3600
+    credit = hours * _daylight_fraction(start, hours, hass, is_night_func) * _sunshine_factor(data)
+    if credit > 0:
+        mid = dt_util.as_local(start + timedelta(seconds=gap / 2))
+        key = f"{mid.hour:02d}"
+        hist["hours"][key] = round(hist["hours"].get(key, 0.0) + credit, 4)
+    return hist
+
+
+def _forecast_remainder_hours(
+    points: list[tuple[Any, dict[str, Any]]],
+    today: Any,
+    forecast_from: Any,
+    hass: Any,
+    is_night_func,
+) -> float:
+    """Estimated sunshine hours for today's daylight from ``forecast_from`` onward."""
+    future_cloud = 0.0
+    for idx, (dt, data) in enumerate(points):
+        local = dt_util.as_local(dt)
+        if local.date() != today:
+            continue
+        hours = _interval_hours(points, idx, dt)
+        interval_end = dt + timedelta(hours=hours)
+        if interval_end <= forecast_from:
+            continue
+        start = dt if dt >= forecast_from else forecast_from
+        rem_hours = (interval_end - start).total_seconds() / 3600
+        if rem_hours <= 0:  # pragma: no cover - interval_end > forecast_from guarantees rem_hours > 0
+            continue
+        daylight_fraction = _daylight_fraction(start, rem_hours, hass, is_night_func)
+        if daylight_fraction <= 0:
+            continue
+        future_cloud += rem_hours * daylight_fraction * _sunshine_factor(data)
+    return max(0.0, future_cloud)
+
+
 def compute_sunshine_hours_today(
     series: list[dict[str, Any]],
     hass: Any,
@@ -687,73 +780,83 @@ def compute_sunshine_hours_today(
     strang_last_hour_end: str | None = None,
     *,
     is_night_func,
+    history: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Estimate today's sunshine hours.
+    """Estimate the total sunshine hours for today (so far + still to come).
 
-    Uses SMHI STRÅNG (param 119, sunshine duration minutes/hour) when available
-    for the completed part of today. For remaining/future daylight intervals it
-    falls back to a cloud-cover estimate from the snow1g forecast.
+    total = what has already happened + the forecast for the rest of the day
 
-    STRÅNG is an analysis product and may lag or be missing; cloud estimate is
-    then used for the full day.
+    * Already happened: SMHI STRÅNG (param 119) for completed hours when
+      available, plus our own tracked estimate (``history``) for the hours
+      STRÅNG has not delivered yet (it lags 1-2 h) or for the whole past part
+      when STRÅNG is missing.
+    * Still to come: the cloud estimate from the snow1g forecast, from now on.
+
+    Without ``history`` (legacy callers) the whole forecast series is summed,
+    which only works if the series still contains the hours already passed.
     """
     today = dt_util.now().date()
     now = dt_util.now()
+    points = _iter_series_points(series)
 
-    # Forecast cloud estimate for daylight intervals today.
+    # Daylight hours today (informational).
     cloud_total = 0.0
     daylight_hours = 0.0
     counted = 0
-    points = _iter_series_points(series)
-
     for idx, (dt, data) in enumerate(points):
-        local = dt_util.as_local(dt)
-        if local.date() != today:
+        if dt_util.as_local(dt).date() != today:
             continue
         hours = _interval_hours(points, idx, dt)
         daylight_fraction = _daylight_fraction(dt, hours, hass, is_night_func)
         if daylight_fraction <= 0:
             continue
-
-        factor = _sunshine_factor(data)
         daylight_hours += hours * daylight_fraction
-        cloud_total += hours * daylight_fraction * factor
+        cloud_total += hours * daylight_fraction * _sunshine_factor(data)
         counted += 1
 
     cloud_hours = round(cloud_total, 1) if counted > 0 else 0.0
     daylight_hours_r = round(daylight_hours, 1) if counted > 0 else 0.0
+
+    tracked_hours = None
+    tracking_started = None
+    if isinstance(history, dict) and history.get("date") == today.isoformat():
+        raw_hours = history.get("hours") or {}
+        buckets: dict[int, float] = {}
+        if isinstance(raw_hours, dict):
+            for k, v in raw_hours.items():
+                try:
+                    buckets[int(k)] = float(v)
+                except (TypeError, ValueError):
+                    continue
+        elif isinstance(raw_hours, (int, float)):
+            # Backward compat: old flat-total format.
+            buckets = {0: float(raw_hours)}
+        tracking_started = history.get("started") or history.get("last")
+        if strang_hours is not None:
+            # STRÅNG owns the completed hours; our tracking only fills the lag.
+            last_end = _parse_dt(strang_last_hour_end)
+            first_hour = dt_util.as_local(last_end).hour if last_end is not None else 24
+            tracked_hours = sum(v for h, v in buckets.items() if h >= first_hour)
+        else:
+            tracked_hours = sum(buckets.values())
 
     # If STRÅNG has data, use it for the observed part of today and keep cloud
     # estimate only for future daylight hours not yet covered by STRÅNG.
     if strang_hours is not None:
         # Start forecast remainder at the end of the last completed STRÅNG hour.
         # This prevents both gaps (STRÅNG lag) and double-counting (ongoing hour).
-        # Note: todo text suggested max(now,last_end) but that would drop the lag
-        # gap; using last_end (when known) is the correct boundary.
         forecast_from = now
         last_end_dt = _parse_dt(strang_last_hour_end)
         if last_end_dt is not None:
             forecast_from = dt_util.as_utc(last_end_dt)
 
-        future_cloud = 0.0
-        for idx, (dt, data) in enumerate(points):
-            local = dt_util.as_local(dt)
-            if local.date() != today:
-                continue
-            hours = _interval_hours(points, idx, dt)
-            interval_end = dt + timedelta(hours=hours)
-            if interval_end <= forecast_from:
-                continue
-            start = dt if dt >= forecast_from else forecast_from
-            rem_hours = (interval_end - start).total_seconds() / 3600
-            if rem_hours <= 0:  # pragma: no cover - interval_end > forecast_from guarantees rem_hours > 0
-                continue
-            daylight_fraction = _daylight_fraction(start, rem_hours, hass, is_night_func)
-            if daylight_fraction <= 0:
-                continue
-            future_cloud += rem_hours * daylight_fraction * _sunshine_factor(data)
+        if tracked_hours is not None and last_end_dt is not None:
+            # Fill only the gap between STRÅNG's last hour and now from history.
+            gap_hours = max(0.0, (now - forecast_from).total_seconds() / 3600)
+            tracked_hours = min(tracked_hours, gap_hours)
 
-        total = float(strang_hours) + future_cloud
+        future_cloud = _forecast_remainder_hours(points, today, now, hass, is_night_func)
+        total = float(strang_hours) + max(0.0, float(tracked_hours or 0.0)) + future_cloud
         return {
             "sunshine_hours_today": round(max(0.0, total), 1),
             "sunshine_daylight_hours_today": daylight_hours_r,
@@ -761,6 +864,22 @@ def compute_sunshine_hours_today(
             "sunshine_observed_hours": round(float(strang_hours), 2),
             "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
             "sunshine_strang_last_hour": strang_last_hour_end,
+            "sunshine_tracked_hours": round(max(0.0, float(tracked_hours or 0.0)), 2),
+            "sunshine_tracking_started": tracking_started,
+        }
+
+    if tracked_hours is not None:
+        future_cloud = _forecast_remainder_hours(points, today, now, hass, is_night_func)
+        total = tracked_hours + future_cloud
+        return {
+            "sunshine_hours_today": round(max(0.0, total), 1),
+            "sunshine_daylight_hours_today": daylight_hours_r,
+            "sunshine_source": "smhi_cloud_tracked",
+            "sunshine_observed_hours": None,
+            "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
+            "sunshine_strang_last_hour": None,
+            "sunshine_tracked_hours": round(max(0.0, float(tracked_hours)), 2),
+            "sunshine_tracking_started": tracking_started,
         }
 
     return {

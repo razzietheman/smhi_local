@@ -259,6 +259,11 @@ class SmhiDerivedSensor(_SmhiDescSensor):
                 attrs["forecast_remaining_hours"] = b.get("sunshine_forecast_remaining_hours")
             if b.get("sunshine_strang_last_hour") is not None:
                 attrs["strang_last_hour"] = b.get("sunshine_strang_last_hour")
+            if b.get("sunshine_tracked_hours") is not None:
+                attrs["tracked_hours"] = b.get("sunshine_tracked_hours")
+            tracking = b.get("sunshine_tracking_started")
+            if tracking is not None:
+                attrs["tracking_started"] = tracking
             return attrs
         return {}
 

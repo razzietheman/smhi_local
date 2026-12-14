@@ -196,7 +196,9 @@ def test_derived_sensor_extra_state_attributes_for_sunshine_hours_today():
             "sunshine_observed_hours": 4.5,
             "sunshine_forecast_remaining_hours": 1.2,
             "sunshine_strang_last_hour": "2026-12-12T10:00:00+00:00",
-        }
+            "sunshine_tracked_hours": 0.3,
+        },
+        data={"sunshine_history": {"date": "2026-12-12", "hours": 4.8, "last": "2026-12-12T10:30:00+00:00"}},
     )
     attrs = sensor.extra_state_attributes
 
@@ -205,6 +207,8 @@ def test_derived_sensor_extra_state_attributes_for_sunshine_hours_today():
     assert attrs["observed_hours"] == 4.5
     assert attrs["forecast_remaining_hours"] == 1.2
     assert attrs["strang_last_hour"] == "2026-12-12T10:00:00+00:00"
+    assert attrs["tracked_hours"] == 0.3
+    assert attrs["tracking_started"] == "2026-12-12T10:30:00+00:00"
     assert "method" in attrs
 
     # Optional fields omitted when missing
@@ -215,9 +219,13 @@ def test_derived_sensor_extra_state_attributes_for_sunshine_hours_today():
             "sunshine_observed_hours": None,
             "sunshine_forecast_remaining_hours": None,
             "sunshine_strang_last_hour": None,
-        }
+            "sunshine_tracked_hours": None,
+        },
+        data={},
     )
     attrs2 = sensor.extra_state_attributes
     assert "observed_hours" not in attrs2
     assert "forecast_remaining_hours" not in attrs2
     assert "strang_last_hour" not in attrs2
+    assert "tracked_hours" not in attrs2
+    assert "tracking_started" not in attrs2

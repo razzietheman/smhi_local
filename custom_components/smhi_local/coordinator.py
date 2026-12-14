@@ -90,6 +90,7 @@ from .const import (
 
 # Backward-compatible function aliases used by tests/monkeypatching.
 from .derived_forecast import _precip_type_label as _precip_type_label  # noqa: E402
+from .derived_forecast import SUNSHINE_TRACK_MAX_GAP_S, update_sunshine_history
 from .derived_forecast import _snow_share_text as _snow_share_text  # noqa: E402
 from .observation_helpers import (
     apply_ice_cache_result,
@@ -144,12 +145,14 @@ def _sunshine_hours_today(
     *,
     latitude=None,
     longitude=None,
+    history=None,
 ):
     return _module_sunshine_hours_today(
         series,
         hass,
         strang_hours=strang_hours,
         strang_last_hour_end=strang_last_hour_end,
+        history=history,
         latitude=latitude,
         longitude=longitude,
         is_night_func=_is_night,
@@ -423,6 +426,7 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 hass_,
                 strang_hours,
                 strang_last_hour_end,
+                history=data.get("sunshine_history"),
                 latitude=self.latitude,
                 longitude=self.longitude,
             ),
@@ -523,6 +527,27 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_store_final(self, final: dict[str, Any]) -> dict[str, Any]:
         """Finalize, persist and return the resolved coordinator result."""
+        # Remember today's sunshine: SMHI's series only holds "now and onwards",
+        # so passed hours vanish on the next poll. Credit time only on a fresh
+        # fetch and never across a long gap (restart/outage) or a clock jump.
+        # A gap slightly larger than the poll interval is normal (jitter/slow
+        # network), so allow 3× the configured interval before giving up.
+        interval_s = (self.update_interval or timedelta(seconds=DEFAULT_UPDATE_INTERVAL)).total_seconds()
+        max_gap_s = max(float(SUNSHINE_TRACK_MAX_GAP_S), interval_s * 3)
+        final["sunshine_history"] = update_sunshine_history(
+            (self._last_good or {}).get("sunshine_history"),
+            (final.get("timeSeries") or []),
+            now=dt_util.utcnow(),
+            hass=self.hass,
+            is_night_func=lambda dt, h=self.hass: _is_night_compat(
+                dt, h, latitude=self.latitude, longitude=self.longitude
+            ),
+            max_gap_s=max_gap_s,
+        ) if final.get("last_success_at") == final.get("fetched_at") else (
+            (self._last_good or {}).get("sunshine_history")
+            if isinstance((self._last_good or {}).get("sunshine_history"), dict)
+            else None
+        )
         self._last_good = self._finalize(final)
         await self.async_save_cache()
         return self._last_good

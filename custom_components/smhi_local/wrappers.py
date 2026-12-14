@@ -64,6 +64,7 @@ def sunshine_hours_today(
     strang_hours: float | None = None,
     strang_last_hour_end: str | None = None,
     *,
+    history: dict[str, Any] | None = None,
     latitude: float | None = None,
     longitude: float | None = None,
     is_night_func=None,
@@ -75,6 +76,7 @@ def sunshine_hours_today(
         hass,
         strang_hours=strang_hours,
         strang_last_hour_end=strang_last_hour_end,
+        history=history,
         is_night_func=lambda dt, h=hass: is_night_compat(
             dt,
             h,
