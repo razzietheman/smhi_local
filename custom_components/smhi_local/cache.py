@@ -58,6 +58,9 @@ def restore_cache_state(data: dict[str, Any] | None) -> dict[str, Any]:
             "last_cloud_top": None,
             "water_station_cache": {},
             "ice_station_cache": {},
+            "sunshine_today_hours": None,
+            "sunshine_today_last_sample": None,
+            "sunshine_today_date": None,
         }
     last_good = data.get("last_good")
     if not (isinstance(last_good, dict) and last_good.get("timeSeries")):
@@ -69,12 +72,23 @@ def restore_cache_state(data: dict[str, Any] | None) -> dict[str, Any]:
         except (TypeError, ValueError):
             return None
 
+    sun_hours = _f(data.get("sunshine_today_hours"))
+    sun_last = data.get("sunshine_today_last_sample")
+    if not isinstance(sun_last, str) or not sun_last:
+        sun_last = None
+    sun_date = data.get("sunshine_today_date")
+    if not isinstance(sun_date, str) or not sun_date:
+        sun_date = None
+
     return {
         "last_good": last_good,
         "last_cloud_base": _f(data.get("last_cloud_base")),
         "last_cloud_top": _f(data.get("last_cloud_top")),
         "water_station_cache": cache_map(data.get("water_station_cache")),
         "ice_station_cache": cache_map(data.get("ice_station_cache")),
+        "sunshine_today_hours": sun_hours,
+        "sunshine_today_last_sample": sun_last,
+        "sunshine_today_date": sun_date,
         "saved_at": data.get("saved_at"),
     }
 
@@ -87,14 +101,21 @@ def build_cache_payload(
     last_cloud_top: float | None,
     water_station_cache: dict[str, Any] | None = None,
     ice_station_cache: dict[str, Any] | None = None,
+    sunshine_today_hours: float | None = None,
+    sunshine_today_last_sample: str | None = None,
+    sunshine_today_date: str | None = None,
 ) -> dict[str, Any] | None:
     """Build persistent cache payload (without derived bundles)."""
     has_station_cache = bool(water_station_cache or ice_station_cache)
+    has_sunshine = any(
+        v is not None for v in (sunshine_today_hours, sunshine_today_last_sample, sunshine_today_date)
+    )
     if (
         last_good is None
         and last_cloud_base is None
         and last_cloud_top is None
         and not has_station_cache
+        and not has_sunshine
     ):
         return None
     clean_last_good = (
@@ -109,6 +130,9 @@ def build_cache_payload(
         "last_cloud_top": last_cloud_top,
         "water_station_cache": water_station_cache or {},
         "ice_station_cache": ice_station_cache or {},
+        "sunshine_today_hours": sunshine_today_hours,
+        "sunshine_today_last_sample": sunshine_today_last_sample,
+        "sunshine_today_date": sunshine_today_date,
     }
 
 
@@ -147,6 +171,9 @@ def guard_restored_cache_state(
         "last_cloud_top": None,
         "water_station_cache": {},
         "ice_station_cache": {},
+        "sunshine_today_hours": None,
+        "sunshine_today_last_sample": None,
+        "sunshine_today_date": None,
     }
     return cleared, {"lat": lat, "lon": lon}
 

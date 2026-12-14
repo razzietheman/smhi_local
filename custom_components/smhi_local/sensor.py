@@ -248,15 +248,25 @@ class SmhiDerivedSensor(_SmhiDescSensor):
             return {"time": b.get("next_bad_visibility_time")}
         if self._key == "sunshine_hours_today":
             b = self.coordinator.derived_bundle()
+            source = b.get("sunshine_source")
+            if source == "smhi_strang_plus_forecast":
+                method = "SMHI STRÅNG (observerade soltimmar) + molnuppskattning för resterande dag (snow1g)"
+            else:
+                method = (
+                    "Löpande uppskattning från SMHI snow1g: ackumulerar soltimmar hittills idag utifrån moln/sol, "
+                    "nollställs vid midnatt. Prognos för resten av dagen visas som attribut."
+                )
             attrs = {
                 "daylight_hours_today": b.get("sunshine_daylight_hours_today"),
-                "source": b.get("sunshine_source"),
-                "method": "SMHI STRÅNG (observerade soltimmar) + molnuppskattning för resterande dag (snow1g)",
+                "source": source,
+                "method": method,
             }
             if b.get("sunshine_observed_hours") is not None:
                 attrs["observed_hours"] = b.get("sunshine_observed_hours")
             if b.get("sunshine_forecast_remaining_hours") is not None:
                 attrs["forecast_remaining_hours"] = b.get("sunshine_forecast_remaining_hours")
+            if b.get("sunshine_estimated_total_hours") is not None:
+                attrs["estimated_total_hours"] = b.get("sunshine_estimated_total_hours")
             if b.get("sunshine_strang_last_hour") is not None:
                 attrs["strang_last_hour"] = b.get("sunshine_strang_last_hour")
             return attrs
