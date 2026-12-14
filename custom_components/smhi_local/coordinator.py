@@ -88,11 +88,9 @@ from .const import (
     WATER_SOURCE_OFF,
 )
 
+# Backward-compatible function aliases used by tests/monkeypatching.
 from .derived_forecast import _precip_type_label as _precip_type_label  # noqa: E402
 from .derived_forecast import _snow_share_text as _snow_share_text  # noqa: E402
-
-# Backward-compatible function aliases used by tests/monkeypatching.
-from .derived_forecast import accumulate_sunshine_hours as _accumulate_sunshine_hours  # noqa: E402
 from .observation_helpers import (
     apply_ice_cache_result,
     apply_water_cache_result,
@@ -144,7 +142,6 @@ def _sunshine_hours_today(
     strang_hours=None,
     strang_last_hour_end=None,
     *,
-    today_observed_hours=None,
     latitude=None,
     longitude=None,
 ):
@@ -153,7 +150,6 @@ def _sunshine_hours_today(
         hass,
         strang_hours=strang_hours,
         strang_last_hour_end=strang_last_hour_end,
-        today_observed_hours=today_observed_hours,
         latitude=latitude,
         longitude=longitude,
         is_night_func=_is_night,
@@ -200,10 +196,6 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Sampling throttle for optional water/ice data (poll every 6th).
         self._water_poll_counter = 0
         self._ice_poll_counter = 0
-        # Running "sunshine so far today" accumulator (persisted across restarts).
-        self._sunshine_today_hours: float | None = None
-        self._sunshine_today_last_sample: str | None = None
-        self._sunshine_today_date: str | None = None
 
     @property
     def source_data(self) -> dict[str, Any]:
@@ -257,12 +249,6 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         self._last_cloud_base = state["last_cloud_base"]
         self._last_cloud_top = state["last_cloud_top"]
-        sun_hours = state.get("sunshine_today_hours")
-        self._sunshine_today_hours = float(sun_hours) if sun_hours is not None else None
-        sun_last = state.get("sunshine_today_last_sample")
-        self._sunshine_today_last_sample = str(sun_last) if isinstance(sun_last, str) and sun_last else None
-        sun_date = state.get("sunshine_today_date")
-        self._sunshine_today_date = str(sun_date) if isinstance(sun_date, str) and sun_date else None
 
     async def async_save_cache(self) -> None:
         """Write last_good + cloud holds to disk (without derived bundles)."""
@@ -273,9 +259,6 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             last_cloud_top=self._last_cloud_top,
             water_station_cache=self._water_station_cache,
             ice_station_cache=self._ice_station_cache,
-            sunshine_today_hours=self._sunshine_today_hours,
-            sunshine_today_last_sample=self._sunshine_today_last_sample,
-            sunshine_today_date=self._sunshine_today_date,
         )
         if payload is None:
             return
@@ -426,82 +409,20 @@ class SmhiLocalCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Scan future series for next precip, 12h sum, thunder, bad visibility."""
         return self._cached_bundle("derived", self._compute_derived)
 
-    def _accumulate_sunshine(self, series: list[dict[str, Any]]) -> dict[str, Any]:
-        """Advance the running 'sunshine so far today' estimate.
-
-        Uses the nearest forecast point's cloud/symbol to estimate how much of
-        the elapsed interval since the previous poll had direct sun. The total
-        is monotonic during the local day and resets at midnight.
-        """
-        now = dt_util.now()
-        local_now = dt_util.as_local(now)
-        today = local_now.date()
-        today_key = today.isoformat()
-
-        stored_date = getattr(self, "_sunshine_today_date", None)
-        stored_hours = getattr(self, "_sunshine_today_hours", None)
-        stored_last = getattr(self, "_sunshine_today_last_sample", None)
-        last_sample = None
-        if isinstance(stored_last, str) and stored_last:
-            last_sample = dt_util.parse_datetime(stored_last)
-
-        entry = self._nearest_entry(series)
-        point_data = (entry or {}).get("data") or {}
-        factor = _sunshine_factor(point_data) if point_data else 0.0
-        daylight_fraction = 0.0
-        if not _is_night_compat(now, self.hass, latitude=self.latitude, longitude=self.longitude):
-            daylight_fraction = 1.0
-
-        result = _accumulate_sunshine_hours(
-            now=now,
-            total_hours=stored_hours if stored_date == today_key else 0.0,
-            last_sample=last_sample if stored_date == today_key else None,
-            sample_date=today if stored_date == today_key else None,
-            factor=factor,
-            daylight_fraction=daylight_fraction,
-        )
-
-        new_hours = float(result.get("hours") or 0.0)
-        new_last = result.get("last_sample")
-        new_last_iso = new_last.isoformat() if new_last else None
-        changed = (
-            stored_date != today_key
-            or stored_last != new_last_iso
-            or round(float(stored_hours or 0.0), 6) != round(new_hours, 6)
-        )
-        self._sunshine_today_hours = new_hours
-        self._sunshine_today_last_sample = new_last_iso
-        self._sunshine_today_date = today_key
-        if changed:
-            hass = getattr(self, "hass", None)
-            async_create_task = getattr(hass, "async_create_task", None)
-            if callable(async_create_task):
-                async_create_task(self.async_save_cache())
-        return {
-            "sunshine_today_hours": self._sunshine_today_hours,
-            "sunshine_today_last_sample": self._sunshine_today_last_sample,
-            "sunshine_today_date": self._sunshine_today_date,
-        }
-
     def _compute_derived(self, data: dict[str, Any]) -> dict[str, Any]:
         """Compute derived sensors from the full timeSeries."""
         series = data.get("timeSeries") or []
         strang = data.get("strang") or {}
-        sun_state = self._accumulate_sunshine(series)
-        if isinstance(data, dict):
-            data.update({k: v for k, v in sun_state.items() if k.startswith("sunshine_today_")})
         return _derived_compute_derived(
             series,
             hass=self.hass,
             strang_hours=strang.get("strang_sunshine_today_hours"),
             strang_last_hour_end=strang.get("strang_last_hour_end"),
-            today_observed_hours=sun_state.get("sunshine_today_hours"),
-            sunshine_hours_today_func=lambda series_, hass_, strang_hours=None, strang_last_hour_end=None, today_observed_hours=None: _sunshine_hours_today(
+            sunshine_hours_today_func=lambda series_, hass_, strang_hours=None, strang_last_hour_end=None: _sunshine_hours_today(
                 series_,
                 hass_,
                 strang_hours,
                 strang_last_hour_end,
-                today_observed_hours=today_observed_hours,
                 latitude=self.latitude,
                 longitude=self.longitude,
             ),

@@ -497,7 +497,6 @@ def compute_derived(
     hass: Any,
     strang_hours: float | None,
     strang_last_hour_end: str | None,
-    today_observed_hours: float | None = None,
     sunshine_hours_today_func,
     now_ts: float,
     bad_visibility_km: float,
@@ -530,7 +529,6 @@ def compute_derived(
             hass,
             strang_hours=strang_hours,
             strang_last_hour_end=strang_last_hour_end,
-            today_observed_hours=today_observed_hours,
         )
     )
 
@@ -682,72 +680,22 @@ def is_night(
     hour = dt_util.as_local(dt).hour
     return hour < 6 or hour >= 21
 
-# Longest gap between two samples that may count toward the running total.
-# Prevents a long HA outage or restart from inventing a whole day of sunshine.
-SUNSHINE_MAX_GAP_HOURS = 2.0
-
-
-def accumulate_sunshine_hours(
-    *,
-    now: Any,
-    total_hours: float | None,
-    last_sample: Any,
-    sample_date: Any,
-    factor: float,
-    daylight_fraction: float,
-    max_gap_hours: float = SUNSHINE_MAX_GAP_HOURS,
-) -> dict[str, Any]:
-    """Accumulate estimated sunshine hours since the previous sample.
-
-    Called once per coordinator update. The running total grows monotonically
-    during the day and resets at local midnight. Only the interval between two
-    samples is counted, so a restart cannot fabricate sunshine for the whole
-    day: the first sample of a day only establishes a baseline.
-
-    Returns ``hours`` (new total), ``last_sample`` (store for the next call),
-    ``date`` (local date for reset detection) and ``added`` (this interval).
-    """
-    local_now = dt_util.as_local(now)
-    today = local_now.date()
-    total = max(0.0, float(total_hours or 0.0))
-    previous = last_sample
-    if sample_date != today:
-        total = 0.0
-        previous = None
-
-    if previous is None:
-        return {"hours": total, "last_sample": now, "date": today, "added": 0.0}
-
-    try:
-        elapsed = (now - previous).total_seconds() / 3600.0
-    except (TypeError, AttributeError):
-        return {"hours": total, "last_sample": now, "date": today, "added": 0.0}
-    if elapsed < 0:
-        elapsed = 0.0
-    elapsed = min(elapsed, max_gap_hours)
-    daylight = max(0.0, min(1.0, float(daylight_fraction)))
-    sun = max(0.0, min(1.0, float(factor)))
-    added = elapsed * daylight * sun
-    return {"hours": total + added, "last_sample": now, "date": today, "added": added}
-
-
 def compute_sunshine_hours_today(
     series: list[dict[str, Any]],
     hass: Any,
     strang_hours: float | None = None,
     strang_last_hour_end: str | None = None,
     *,
-    today_observed_hours: float | None = None,
     is_night_func,
 ) -> dict[str, Any]:
     """Estimate today's sunshine hours.
 
-    When ``today_observed_hours`` is given it becomes the sensor state: an
-    accumulated estimate of sunshine so far today, kept monotonic by the
-    coordinator. The remaining daylight is exposed as an attribute.
+    Uses SMHI STRÅNG (param 119, sunshine duration minutes/hour) when available
+    for the completed part of today. For remaining/future daylight intervals it
+    falls back to a cloud-cover estimate from the snow1g forecast.
 
-    The legacy STRÅNG blend is kept for backward compatibility, but STRÅNG
-    (strang1g) is a historical analysis without data for the current day.
+    STRÅNG is an analysis product and may lag or be missing; cloud estimate is
+    then used for the full day.
     """
     today = dt_util.now().date()
     now = dt_util.now()
@@ -775,41 +723,8 @@ def compute_sunshine_hours_today(
     cloud_hours = round(cloud_total, 1) if counted > 0 else 0.0
     daylight_hours_r = round(daylight_hours, 1) if counted > 0 else 0.0
 
-    # Running estimate accumulated poll by poll by the coordinator. This is the
-    # only source that can grow monotonically through the day: the forecast
-    # series starts at "now", so the morning cannot be reconstructed from it.
-    if today_observed_hours is not None:
-        future_cloud = 0.0
-        for idx, (dt, data) in enumerate(points):
-            local = dt_util.as_local(dt)
-            if local.date() != today:
-                continue
-            hours = _interval_hours(points, idx, dt)
-            interval_end = dt + timedelta(hours=hours)
-            if interval_end <= now:
-                continue
-            start = dt if dt >= now else now
-            rem_hours = (interval_end - start).total_seconds() / 3600
-            if rem_hours <= 0:  # pragma: no cover - interval_end > now guarantees rem_hours > 0
-                continue
-            daylight_fraction = _daylight_fraction(start, rem_hours, hass, is_night_func)
-            if daylight_fraction <= 0:
-                continue
-            future_cloud += rem_hours * daylight_fraction * _sunshine_factor(data)
-
-        observed = max(0.0, float(today_observed_hours))
-        return {
-            "sunshine_hours_today": round(observed, 1),
-            "sunshine_daylight_hours_today": daylight_hours_r,
-            "sunshine_observed_hours": round(observed, 2),
-            "sunshine_forecast_remaining_hours": round(max(0.0, future_cloud), 2),
-            "sunshine_estimated_total_hours": round(observed + max(0.0, future_cloud), 1),
-            "sunshine_source": "smhi_cloud_estimate",
-            "sunshine_strang_last_hour": None,
-        }
-
-    # Legacy: if STRÅNG has data, use it for the observed part of today and keep
-    # cloud estimate only for future daylight hours not yet covered by STRÅNG.
+    # If STRÅNG has data, use it for the observed part of today and keep cloud
+    # estimate only for future daylight hours not yet covered by STRÅNG.
     if strang_hours is not None:
         # Start forecast remainder at the end of the last completed STRÅNG hour.
         # This prevents both gaps (STRÅNG lag) and double-counting (ongoing hour).

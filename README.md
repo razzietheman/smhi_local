@@ -108,7 +108,7 @@ Vatten- och isobservationer är dyrare anrop och uppdateras **var sjätte poll**
 
 ### HACS (rekommenderat)
 
-1. Öppna **HACS / Marketplace → Integrationer**.
+1. Öppna **HACS → Integrationer**.
 2. Klicka på **⋮ → Custom repositories**.
 3. Lägg till `https://github.com/razzietheman/smhi_local` som **Integration**.
 4. Sök efter **SMHI Local** och installera.
@@ -531,7 +531,7 @@ Water and ice observations are more expensive calls and refresh **every sixth po
 
 ### HACS (recommended)
 
-1. Open **HACS / Marketplace → Integrations**.
+1. Open **HACS → Integrations**.
 2. Click **⋮ → Custom repositories**.
 3. Add `https://github.com/razzietheman/smhi_local` as an **Integration**.
 4. Search for **SMHI Local** and install it.
