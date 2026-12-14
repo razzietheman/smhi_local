@@ -20,12 +20,12 @@ from .derived_forecast import (  # noqa: F401
     _valid_cloud_altitude,
     compute_current,
     compute_derived,
-    SUNSHINE_TRACK_MAX_GAP_S,
     compute_sunshine_hours_today,
     is_night,
-    update_sunshine_history,
     nearest_entry,
     round_location,
+    SUNSHINE_TRACK_MAX_GAP_S,
+    update_sunshine_history,
 )
 from .derived_status import (  # noqa: F401
     _cache_age_minutes,
